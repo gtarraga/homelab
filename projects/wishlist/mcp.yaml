@@ -92,7 +92,7 @@ spec:
         seccompProfile: {type: RuntimeDefault}
       containers:
         - name: mcp
-          image: ghcr.io/gtarraga/wishlist-mcp@sha256:d1844165c11032b229c0139e8551cfe28f26732154106afdcdf5e5253e98c6e2
+          image: ghcr.io/gtarraga/wishlist-mcp@sha256:f80102fc0c9955d96ab7a2334c320a3c92d4db06fa1dc0dfb2d16dd8ee3df07b
           env:
             - {name: MCP_HOST, value: wishlist.gtarraga.com}
           securityContext:
