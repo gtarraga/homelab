@@ -9,22 +9,34 @@ spec:
     requests:
       storage: 1Gi
 ---
+apiVersion: generators.external-secrets.io/v1alpha1
+kind: Password
+metadata:
+  name: wishlist-owner
+  namespace: projects
+spec:
+  length: 32
+  symbols: 0
+  allowRepeat: true
+---
 apiVersion: external-secrets.io/v1
 kind: ExternalSecret
 metadata:
   name: wishlist-owner
   namespace: projects
 spec:
-  refreshInterval: 1h
-  secretStoreRef:
-    kind: ClusterSecretStore
-    name: aws-ssm
+  refreshPolicy: CreatedOnce
   target:
     name: wishlist-owner
-  data:
-    - secretKey: ADMIN_PASSWORD
-      remoteRef:
-        key: /homelab/apps/wishlist/ADMIN_PASSWORD
+    template:
+      data:
+        ADMIN_PASSWORD: '{{ .password }}'
+  dataFrom:
+    - sourceRef:
+        generatorRef:
+          apiVersion: generators.external-secrets.io/v1alpha1
+          kind: Password
+          name: wishlist-owner
 ---
 apiVersion: external-secrets.io/v1
 kind: ExternalSecret
@@ -73,9 +85,12 @@ spec:
         seccompProfile: {type: RuntimeDefault}
       containers:
         - name: wishlist
-          image: ghcr.io/gtarraga/wishlist@sha256:40e0c0a8c756bb5e0b678b45d3917c7e32aacdae89dc4c9ca2e7d78c295e40f7
+          image: ghcr.io/gtarraga/wishlist@sha256:b0fbf902c2e414ea9973d691c295a43fb063314ed42c4535088f1ef87c18672b
           ports:
             - containerPort: 8080
+            - containerPort: 8081
+          env:
+            - {name: PRIVATE_PORT, value: '8081'}
           envFrom:
             - secretRef: {name: wishlist-owner}
           securityContext:
@@ -101,6 +116,19 @@ spec:
   selector: {app: wishlist}
   ports:
     - {name: http, port: 80, targetPort: 8080}
+    - {name: owner, port: 8081, targetPort: 8081}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: {name: wishlist-listeners, namespace: projects}
+spec:
+  podSelector: {matchLabels: {app: wishlist}}
+  policyTypes: [Ingress]
+  ingress:
+    - ports: [{protocol: TCP, port: 8080}]
+    - from:
+        - podSelector: {matchLabels: {app: wishlist-mcp}}
+      ports: [{protocol: TCP, port: 8081}]
 ---
 apiVersion: networking.k8s.io/v1
 kind: Ingress

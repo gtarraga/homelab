@@ -8,4 +8,5 @@ resources:
   - papers-reading-club
   - mtg-meta
   - wishlist/workload.yaml
+  - wishlist/mcp.yaml
   - node-trust.yaml
