@@ -17,7 +17,7 @@ spec:
     metadata:
       annotations:
         # Roll out the seeded configuration whenever its encrypted source changes.
-        adguard-config-sha256: cfae95898d839d43a7877b034557f9dd66465e5f1e2be7e13e8311e499ed3461
+        adguard-config-sha256: 5930b1d1d2108d6c236983c5950ad16274204feaada160f384afb076defc31e4
         emudhra-trust-policy-sha256: dc5e263f54663591c103d37685127016e9eb60372187bf76e3d3901c101f8aef
       labels:
         app: adguard
