@@ -1,0 +1,18 @@
+apiVersion: cert-manager.io/v1
+kind: Issuer
+metadata: {name: wishlist-acme, namespace: projects}
+spec:
+  acme:
+    server: https://acme-v02.api.letsencrypt.org/directory
+    privateKeySecretRef: {name: wishlist-acme-account}
+    solvers:
+      - http01:
+          ingress: {ingressClassName: traefik}
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata: {name: wishlist-tailnet, namespace: projects}
+spec:
+  secretName: wishlist-tailnet-tls
+  dnsNames: [wishlist.gtarraga.com]
+  issuerRef: {name: wishlist-acme, kind: Issuer}
