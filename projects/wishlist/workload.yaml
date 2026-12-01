@@ -77,6 +77,8 @@ spec:
       automountServiceAccountToken: false
       imagePullSecrets:
         - name: wishlist-registry
+      nodeSelector:
+        kubernetes.io/arch: amd64 # Images are built for amd64 only.
       securityContext:
         runAsNonRoot: true
         runAsUser: 1000
@@ -85,7 +87,7 @@ spec:
         seccompProfile: {type: RuntimeDefault}
       containers:
         - name: wishlist
-          image: ghcr.io/gtarraga/wishlist@sha256:9d2e5c08eb348613467cebe96332518220e88bc74f11ed8e1457b7ae72462382
+          image: ghcr.io/gtarraga/wishlist@sha256:00dde504ef86eca860cdcc9adaa9e77c929a666fc5fae92e5d1ebf8bdcfd34d7
           ports:
             - containerPort: 8080
             - containerPort: 8081
