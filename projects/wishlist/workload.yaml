@@ -87,7 +87,7 @@ spec:
         seccompProfile: {type: RuntimeDefault}
       containers:
         - name: wishlist
-          image: ghcr.io/gtarraga/wishlist@sha256:3791400ae6d0330860a074bb3bad40030d91a5756a2c05009a4b4414c451166b
+          image: ghcr.io/gtarraga/wishlist@sha256:d35f5fb73aa1b7d2a2829eb87464c41463b2c63abcd42642c4f9ad0abf9d8a4c
           ports:
             - containerPort: 8080
             - containerPort: 8081
