@@ -15,7 +15,7 @@ spec:
     spec:
       containers:
       - name: ghostfolio
-        image: ghcr.io/gtarraga/vendor-node-ghostfolio@sha256:686172b7293a5e71ced573547c4e968e6d4e9ad639e652baf9edfca016236ac7
+        image: ghcr.io/gtarraga/vendor-node-ghostfolio@sha256:8f74408c93878b2a2073162efb13787dab635ea5fc8d5a85dcbc2974196f008b
         ports:
         - containerPort: 3333
         env:
@@ -75,7 +75,7 @@ spec:
           readOnly: true
       initContainers:
       - name: prepare-node-trust
-        image: ghcr.io/gtarraga/vendor-node-ghostfolio@sha256:686172b7293a5e71ced573547c4e968e6d4e9ad639e652baf9edfca016236ac7
+        image: ghcr.io/gtarraga/vendor-node-ghostfolio@sha256:8f74408c93878b2a2073162efb13787dab635ea5fc8d5a85dcbc2974196f008b
         imagePullPolicy: IfNotPresent
         command:
         - node
