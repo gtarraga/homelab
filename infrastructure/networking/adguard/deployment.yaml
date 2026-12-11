@@ -30,7 +30,7 @@ spec:
         kubernetes.io/hostname: jitte
       initContainers:
         - name: prepare-ca-trust
-          image: docker.io/adguard/adguardhome@sha256:f29c58a91f79387cbbbb042e140814f58e830d457d44af03d662c8df43db9dea
+          image: docker.io/adguard/adguardhome:v0.107.74@sha256:f29c58a91f79387cbbbb042e140814f58e830d457d44af03d662c8df43db9dea
           command:
           - sh
           - /trust-policy/filter-emudhra.sh
@@ -63,7 +63,7 @@ spec:
               readOnly: true
       containers:
         - name: adguard
-          image: docker.io/adguard/adguardhome@sha256:f29c58a91f79387cbbbb042e140814f58e830d457d44af03d662c8df43db9dea
+          image: docker.io/adguard/adguardhome:v0.107.74@sha256:f29c58a91f79387cbbbb042e140814f58e830d457d44af03d662c8df43db9dea
           imagePullPolicy: IfNotPresent
           env:
           - name: SSL_CERT_FILE

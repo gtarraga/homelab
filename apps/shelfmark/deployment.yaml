@@ -31,7 +31,7 @@ spec:
               topologyKey: kubernetes.io/hostname
       containers:
         - name: shelfmark
-          image: ghcr.io/calibrain/shelfmark@sha256:4ef757349c3c7a7d90ba95b1e2a46ce4dd460a4776efbcf2aa1b1c476e7d5de5
+          image: ghcr.io/calibrain/shelfmark:latest@sha256:4ef757349c3c7a7d90ba95b1e2a46ce4dd460a4776efbcf2aa1b1c476e7d5de5
           ports:
             - name: http
               containerPort: 8084
@@ -149,7 +149,7 @@ spec:
             name: shelfmark-emudhra-trust
       initContainers:
         - name: prepare-certificate-trust
-          image: ghcr.io/calibrain/shelfmark@sha256:4ef757349c3c7a7d90ba95b1e2a46ce4dd460a4776efbcf2aa1b1c476e7d5de5
+          image: ghcr.io/calibrain/shelfmark:latest@sha256:4ef757349c3c7a7d90ba95b1e2a46ce4dd460a4776efbcf2aa1b1c476e7d5de5
           imagePullPolicy: IfNotPresent
           command:
             - /app/.venv/bin/python3

@@ -29,7 +29,7 @@ spec:
     spec:
       containers:
         - name: sure
-          image: ghcr.io/we-promise/sure@sha256:55c4da94f60a6a0e1da107dd6d61bdef06661bebaed26c1cd2a5c4d3d10af4ef
+          image: ghcr.io/we-promise/sure:stable@sha256:55c4da94f60a6a0e1da107dd6d61bdef06661bebaed26c1cd2a5c4d3d10af4ef
           ports:
             - containerPort: 3000
           env:
@@ -101,7 +101,7 @@ spec:
             name: sure-web-emudhra-trust
       initContainers:
         - name: prepare-certificate-trust
-          image: ghcr.io/we-promise/sure@sha256:55c4da94f60a6a0e1da107dd6d61bdef06661bebaed26c1cd2a5c4d3d10af4ef
+          image: ghcr.io/we-promise/sure:stable@sha256:55c4da94f60a6a0e1da107dd6d61bdef06661bebaed26c1cd2a5c4d3d10af4ef
           imagePullPolicy: IfNotPresent
           command:
             - /bin/sh
@@ -148,7 +148,7 @@ spec:
     spec:
       containers:
         - name: sure-worker
-          image: ghcr.io/we-promise/sure@sha256:55c4da94f60a6a0e1da107dd6d61bdef06661bebaed26c1cd2a5c4d3d10af4ef
+          image: ghcr.io/we-promise/sure:stable@sha256:55c4da94f60a6a0e1da107dd6d61bdef06661bebaed26c1cd2a5c4d3d10af4ef
           command:
             - bundle
             - exec
@@ -210,7 +210,7 @@ spec:
             name: sure-worker-emudhra-trust
       initContainers:
         - name: prepare-certificate-trust
-          image: ghcr.io/we-promise/sure@sha256:55c4da94f60a6a0e1da107dd6d61bdef06661bebaed26c1cd2a5c4d3d10af4ef
+          image: ghcr.io/we-promise/sure:stable@sha256:55c4da94f60a6a0e1da107dd6d61bdef06661bebaed26c1cd2a5c4d3d10af4ef
           imagePullPolicy: IfNotPresent
           command:
             - /bin/sh

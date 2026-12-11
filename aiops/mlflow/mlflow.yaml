@@ -45,7 +45,7 @@ spec:
             - |
               until nc -z minio 9000; do sleep 2; done
         - name: prepare-certificate-trust
-          image: ghcr.io/mlflow/mlflow@sha256:c4cfc7eb77caf73c84b084d93456bc904500884a93b5348934ae42b351cc1263
+          image: ghcr.io/mlflow/mlflow:v3.11.1-full@sha256:c4cfc7eb77caf73c84b084d93456bc904500884a93b5348934ae42b351cc1263
           imagePullPolicy: IfNotPresent
           command:
             - /usr/local/bin/python3
@@ -70,7 +70,7 @@ spec:
               readOnly: true
       containers:
         - name: mlflow
-          image: ghcr.io/mlflow/mlflow@sha256:c4cfc7eb77caf73c84b084d93456bc904500884a93b5348934ae42b351cc1263
+          image: ghcr.io/mlflow/mlflow:v3.11.1-full@sha256:c4cfc7eb77caf73c84b084d93456bc904500884a93b5348934ae42b351cc1263
           imagePullPolicy: IfNotPresent
           ports:
             - name: http

@@ -107,7 +107,7 @@ spec:
             requests: {cpu: 20m, memory: 64Mi}
             limits: {cpu: 500m, memory: 256Mi}
         - name: private-https
-          image: docker.io/library/nginx@sha256:8eb04fe3b385090e9aa02961f77398ad09b6bf33ab07f6669a5bb7acce22c0d3
+          image: docker.io/library/nginx:1.30.8-alpine@sha256:8eb04fe3b385090e9aa02961f77398ad09b6bf33ab07f6669a5bb7acce22c0d3
           command: [nginx, -c, /config/nginx.conf, -g, 'daemon off;']
           securityContext:
             runAsNonRoot: true

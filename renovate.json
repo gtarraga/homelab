@@ -1,0 +1,102 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": [
+    "config:recommended",
+    "docker:pinDigests"
+  ],
+  "timezone": "Europe/Madrid",
+  "dependencyDashboard": {
+    "enabled": true
+  },
+  "minimumReleaseAge": "14 days",
+  "internalChecksFilter": "strict",
+  "ignorePaths": [
+    "**/node_modules/**",
+    "clusters/local/flux-system/**",
+    "**/*.sops.yaml"
+  ],
+  "flux": {
+    "managerFilePatterns": [
+      "/(^|/)infrastructure/.+\\.ya?ml$/"
+    ]
+  },
+  "kubernetes": {
+    "managerFilePatterns": [
+      "/(^|/)(apps|aiops|projects|infrastructure)/.+\\.ya?ml$/"
+    ]
+  },
+  "customManagers": [
+    {
+      "customType": "regex",
+      "description": "Track upstream app-image and node-image pins in vendor-node-runtime-images.yml",
+      "managerFilePatterns": [
+        "/^\\.github/workflows/vendor-node-runtime-images\\.ya?ml$/"
+      ],
+      "matchStrings": [
+        "(?:app|node)-image:\\s*(?<depName>[^:\\s@]+):(?<currentValue>[^@\\s]+)@(?<currentDigest>sha256:[a-f0-9]{64})"
+      ],
+      "datasourceTemplate": "docker"
+    }
+  ],
+  "packageRules": [
+    {
+      "description": "Ignore personal and locally imported images (deployed by CI or local builds)",
+      "matchDatasources": ["docker"],
+      "matchPackageNames": [
+        "/^ghcr\\.io/gtarraga//",
+        "docker.io/library/wealthfolio",
+        "wealthfolio",
+        "docker.io/library/mtg-meta",
+        "mtg-meta"
+      ],
+      "enabled": false
+    },
+    {
+      "description": "Use CalVer versioning for Home Assistant, ESPHome, and cloudflared",
+      "matchDatasources": ["docker"],
+      "matchPackageNames": [
+        "homeassistant/home-assistant",
+        "ghcr.io/esphome/esphome",
+        "cloudflare/cloudflared"
+      ],
+      "versioning": "regex:^(?<major>\\d{4})\\.(?<minor>\\d+)\\.(?<patch>\\d+)$"
+    },
+    {
+      "description": "Use timestamp release versioning for MinIO images",
+      "matchDatasources": ["docker"],
+      "matchPackageNames": [
+        "quay.io/minio/minio",
+        "quay.io/minio/mc"
+      ],
+      "versioning": "regex:^RELEASE\\.(?<major>\\d{4})-(?<minor>\\d{2})-(?<patch>\\d{2})T(?<build>\\d{2}-\\d{2}-\\d{2})Z$"
+    },
+    {
+      "description": "Automerge external minor, patch, and digest PRs after 14-day soak",
+      "matchUpdateTypes": ["minor", "patch", "digest", "pinDigest"],
+      "automerge": true,
+      "automergeType": "pr"
+    },
+    {
+      "description": "Require manual review for major upgrades",
+      "matchUpdateTypes": ["major"],
+      "automerge": false
+    },
+    {
+      "description": "Require manual review for stateful databases and cluster storage",
+      "matchPackageNames": [
+        "postgres",
+        "mongo",
+        "longhorn"
+      ],
+      "automerge": false
+    },
+    {
+      "description": "Require manual review for Helm charts with coupled eMudhra postRenderer image digests",
+      "matchFileNames": [
+        "infrastructure/controllers/*/helmrelease.yaml",
+        "infrastructure/networking/traefik/helmchartconfig.yaml"
+      ],
+      "automerge": false
+    }
+  ]
+}
