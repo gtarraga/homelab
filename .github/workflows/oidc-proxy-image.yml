@@ -8,13 +8,20 @@ on:
       - .github/workflows/oidc-proxy-image.yml
   workflow_dispatch:
 
-permissions:
-  contents: read
-  packages: write
+concurrency:
+  group: oidc-proxy-image-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions: {}
 
 jobs:
   build-and-push:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      digest: ${{ steps.build.outputs.digest }}
     env:
       IMAGE_NAME: ghcr.io/gtarraga/oidc-proxy
     steps:
@@ -29,6 +36,7 @@ jobs:
           password: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Build and push
+        id: build
         uses: docker/build-push-action@v6
         with:
           context: infrastructure/networking/oidc-proxy/image
@@ -36,3 +44,57 @@ jobs:
           tags: |
             ${{ env.IMAGE_NAME }}:latest
             ${{ env.IMAGE_NAME }}:${{ github.sha }}
+
+  deploy:
+    needs: build-and-push
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: main
+
+      - name: Update pinned oidc-proxy digest
+        env:
+          IMAGE_DIGEST: ${{ needs.build-and-push.outputs.digest }}
+        run: |
+          python3 - <<'PY'
+          import os, pathlib, re, sys
+
+          digest = os.environ["IMAGE_DIGEST"]
+          if not re.match(r"^sha256:[0-9a-f]{64}$", digest):
+              sys.exit(f"Invalid digest: {digest!r}")
+
+          path = pathlib.Path("infrastructure/networking/oidc-proxy/deployment.yaml")
+          image = "ghcr.io/gtarraga/oidc-proxy"
+          content = path.read_text()
+          updated, count = re.subn(
+              rf"{re.escape(image)}@sha256:[0-9a-f]{{64}}",
+              f"{image}@{digest}",
+              content,
+          )
+          if count != 1:
+              sys.exit(f"Expected 1 match for {image} in {path}, found {count}")
+          path.write_text(updated)
+          PY
+
+      - name: Commit and push manifest
+        env:
+          SHORT_SHA: ${{ github.sha }}
+        run: |
+          if git diff --quiet -- infrastructure/networking/oidc-proxy/deployment.yaml; then
+            echo "OIDC proxy manifest already matches this image digest."
+            exit 0
+          fi
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add infrastructure/networking/oidc-proxy/deployment.yaml
+          git commit -m "Deploy oidc-proxy ${SHORT_SHA:0:7}"
+
+          for attempt in 1 2 3; do
+            git push origin main && exit 0
+            [ "$attempt" -lt 3 ] || exit 1
+            git pull --rebase origin main
+          done
