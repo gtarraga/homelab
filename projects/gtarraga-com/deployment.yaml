@@ -22,7 +22,7 @@ spec:
         effect: NoSchedule
       containers:
       - name: gtarraga-com
-        image: ghcr.io/gtarraga/personal-site@sha256:7d879be8c8018785525a55a13b63e78394bf0f0bfa77e5f38d8b79a640082a45
+        image: ghcr.io/gtarraga/personal-site@sha256:704d0a2cc903afae959fd7fc74db5351c68dcad0dc4a8c1b348efea270ba33f3
         imagePullPolicy: Always
         ports:
         - containerPort: 8080
@@ -53,7 +53,7 @@ spec:
           readOnly: true
       initContainers:
       - name: prepare-node-trust
-        image: ghcr.io/gtarraga/personal-site@sha256:7d879be8c8018785525a55a13b63e78394bf0f0bfa77e5f38d8b79a640082a45
+        image: ghcr.io/gtarraga/personal-site@sha256:704d0a2cc903afae959fd7fc74db5351c68dcad0dc4a8c1b348efea270ba33f3
         imagePullPolicy: Always
         command:
         - node
