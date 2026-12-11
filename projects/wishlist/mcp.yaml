@@ -123,7 +123,7 @@ spec:
             requests: {cpu: 5m, memory: 8Mi}
             limits: {cpu: 150m, memory: 32Mi}
         - name: tailscale
-          image: ghcr.io/tailscale/tailscale:v1.104.7@sha256:72c1e19e0aedca96b8533bbb0b4368564410ff20b17e53b804eb6c1f04a31be4
+          image: docker.io/tailscale/tailscale:v1.104.7@sha256:72c1e19e0aedca96b8533bbb0b4368564410ff20b17e53b804eb6c1f04a31be4
           env:
             - {name: TS_HOSTNAME, value: wishlist-mcp}
             - {name: TS_USERSPACE, value: 'true'}

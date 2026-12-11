@@ -52,23 +52,28 @@
       "enabled": false
     },
     {
+      "description": "Ignore tagless eMudhra postRenderer controller digests and discontinued MinIO Quay images (Helm chart PRs remain enabled)",
+      "matchDatasources": ["docker"],
+      "matchPackageNames": [
+        "quay.io/jetstack/cert-manager-controller",
+        "registry.k8s.io/external-dns/external-dns",
+        "ghcr.io/external-secrets/external-secrets",
+        "docker.io/rancher/mirrored-library-traefik",
+        "quay.io/minio/minio",
+        "quay.io/minio/mc"
+      ],
+      "enabled": false
+    },
+    {
       "description": "Use CalVer versioning for Home Assistant, ESPHome, and cloudflared",
       "matchDatasources": ["docker"],
       "matchPackageNames": [
         "homeassistant/home-assistant",
-        "ghcr.io/esphome/esphome",
+        "docker.io/esphome/esphome",
+        "esphome/esphome",
         "cloudflare/cloudflared"
       ],
       "versioning": "regex:^(?<major>\\d{4})\\.(?<minor>\\d+)\\.(?<patch>\\d+)$"
-    },
-    {
-      "description": "Use timestamp release versioning for MinIO images",
-      "matchDatasources": ["docker"],
-      "matchPackageNames": [
-        "quay.io/minio/minio",
-        "quay.io/minio/mc"
-      ],
-      "versioning": "regex:^RELEASE\\.(?<major>\\d{4})-(?<minor>\\d{2})-(?<patch>\\d{2})T(?<build>\\d{2}-\\d{2}-\\d{2})Z$"
     },
     {
       "description": "Automerge external minor, patch, and digest PRs after 14-day soak",
