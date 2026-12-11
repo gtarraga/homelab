@@ -16,7 +16,7 @@ spec:
       serviceAccountName: oidc-proxy
       containers:
         - name: oidc-proxy
-          image: ghcr.io/gtarraga/oidc-proxy@sha256:f0d7f09de11e01c05e3bae6fdb9acdd2a9165a3e39f5d52a7bc1dcbb9a4f67d8
+          image: ghcr.io/gtarraga/oidc-proxy@sha256:eff09253c3e23f35b53e7c99f544bd98425162df869c5072345d13425c3c7316
           imagePullPolicy: Always
           env:
             - name: PUBLIC_ISSUER_URL
