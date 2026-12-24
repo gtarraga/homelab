@@ -1,0 +1,24 @@
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: labs
+  namespace: flux-system
+spec:
+  # Keep the edge dark until the offline issuer, image and private routes are approved.
+  suspend: true
+  interval: 10m0s
+  retryInterval: 1m
+  timeout: 5m
+  dependsOn:
+    - name: infra
+    - name: metallb-config
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+  path: ./projects/labs
+  prune: true
+  healthChecks:
+    - apiVersion: apps/v1
+      kind: Deployment
+      name: labs
+      namespace: labs

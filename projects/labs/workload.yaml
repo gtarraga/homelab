@@ -1,0 +1,112 @@
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: labs-data
+  annotations:
+    kustomize.toolkit.fluxcd.io/prune: disabled
+spec:
+  # ReadWriteOnce alone permits two writers on the same node.
+  accessModes: [ReadWriteOncePod]
+  volumeMode: Filesystem
+  storageClassName: longhorn
+  resources:
+    requests: {storage: 10Gi}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: labs
+spec:
+  replicas: 1
+  strategy: {type: Recreate}
+  selector:
+    matchLabels: {app: labs}
+  template:
+    metadata:
+      labels: {app: labs}
+    spec:
+      # The home-lan L2 advertisement and Local service must share a node.
+      nodeSelector:
+        kubernetes.io/hostname: jitte
+        kubernetes.io/arch: amd64
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        fsGroup: 10001
+        # Don't make existing 0600 databases and 0700 release directories group-writable on remount.
+        fsGroupChangePolicy: OnRootMismatch
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: runtime
+          image: localhost/labs:platform-1
+          imagePullPolicy: Never
+          env:
+            - {name: LABS_URL, value: 'https://labs.stoneforge.dev'}
+            - {name: LABS_HOST, value: '127.0.0.1'}
+            - {name: LABS_PORT, value: '8080'}
+            - {name: LABS_TLS_TERMINATED, value: '1'}
+            - {name: LABS_ROOT, value: /data/labs}
+            - {name: LABS_TOKEN_FILE, value: /run/labs/auth/token}
+          securityContext:
+            runAsUser: 10001
+            runAsGroup: 10001
+            readOnlyRootFilesystem: true
+            allowPrivilegeEscalation: false
+            capabilities: {drop: [ALL]}
+          resources:
+            requests: {cpu: 100m, memory: 256Mi}
+            limits: {cpu: '2', memory: 2Gi}
+          volumeMounts:
+            - {name: auth, mountPath: /run/labs/auth, readOnly: true}
+            - {name: data, mountPath: /data}
+            - {name: runtime-tmp, mountPath: /tmp}
+        - name: https
+          image: docker.io/library/nginx:1.30.8-alpine@sha256:8eb04fe3b385090e9aa02961f77398ad09b6bf33ab07f6669a5bb7acce22c0d3
+          imagePullPolicy: Never
+          command: [nginx, -e, stderr, -c, /config/nginx.conf, -g, 'daemon off;']
+          ports:
+            - {name: https, containerPort: 8443, protocol: TCP}
+          # Exercise TLS, SNI, the trust chain, Host routing and the loopback runtime.
+          readinessProbe:
+            exec:
+              command:
+                - curl
+                - --disable
+                - --noproxy
+                - '*'
+                - --fail
+                - --silent
+                - --show-error
+                - --cacert
+                - /tls/ca.crt
+                - --connect-to
+                - labs.stoneforge.dev:443:127.0.0.1:8443
+                - https://labs.stoneforge.dev/healthz
+            timeoutSeconds: 3
+          securityContext:
+            runAsUser: 101
+            runAsGroup: 101
+            readOnlyRootFilesystem: true
+            allowPrivilegeEscalation: false
+            capabilities: {drop: [ALL]}
+          resources:
+            requests: {cpu: 10m, memory: 16Mi}
+            limits: {cpu: 500m, memory: 128Mi}
+          volumeMounts:
+            - {name: config, mountPath: /config, readOnly: true}
+            - {name: tls, mountPath: /tls, readOnly: true}
+            - {name: https-tmp, mountPath: /tmp}
+      volumes:
+        - name: config
+          configMap: {name: labs-https}
+        - name: tls
+          secret: {secretName: labs-tls, defaultMode: 0440}
+        - name: auth
+          secret: {secretName: labs-auth, defaultMode: 0440}
+        - name: data
+          persistentVolumeClaim: {claimName: labs-data}
+        - name: runtime-tmp
+          emptyDir: {sizeLimit: 256Mi}
+        - name: https-tmp
+          emptyDir: {sizeLimit: 32Mi}
