@@ -35,7 +35,7 @@ jobs:
             node-path: /usr/local/bin/node
             dockerfile: Dockerfile
           - app: zigbee2mqtt
-            app-image: docker.io/koenkk/zigbee2mqtt:2.14.2@sha256:addbfb08fcef2e4477de1535636118241e10d13e898fbe4d9faba8a4d7396311
+            app-image: docker.io/koenkk/zigbee2mqtt:2.14.4@sha256:c8148d9f81561af71078b4d74515911748366c32ca6e8a722923b6d2e53ec76a
             node-image: node:24.22.1-alpine@sha256:06d7adf3e0ef61a13f1d28682726366f97a15aa1888c934d3ecec86c33918b53
             node-path: /usr/bin/node
             dockerfile: Dockerfile
