@@ -67,7 +67,7 @@ spec:
           command: [nginx, -e, stderr, -c, /config/nginx.conf, -g, 'daemon off;']
           ports:
             - {name: https, containerPort: 8443, protocol: TCP}
-          # Exercise TLS, SNI, the trust chain, Host routing and the loopback runtime.
+          # Verify the full chain against the image's public roots, even over loopback.
           readinessProbe:
             exec:
               command:
@@ -78,8 +78,6 @@ spec:
                 - --fail
                 - --silent
                 - --show-error
-                - --cacert
-                - /tls/ca.crt
                 - --connect-to
                 - labs.stoneforge.dev:443:127.0.0.1:8443
                 - https://labs.stoneforge.dev/healthz

@@ -39,6 +39,30 @@ test("manifests restrict ingress to private HTTPS and deny all egress", async ()
   ' < ${resources.stdout}`.quiet()
 })
 
+test("only the base and wildcard names use the dedicated Let's Encrypt DNS-01 issuer", async () => {
+  const dnsNames = [domain, `*.${domain}`]
+  const issuers = await $`jq -s '[.[] | select(.kind == "Issuer" or .kind == "ClusterIssuer") |
+    {kind, name: .metadata.name, namespace: .metadata.namespace, spec}]' < ${resources.stdout}`.json()
+  expect(issuers).toEqual([{
+    kind: "Issuer", name: "labs-acme", namespace: "labs",
+    spec: { acme: {
+      server: "https://acme-v02.api.letsencrypt.org/directory",
+      privateKeySecretRef: { name: "labs-acme-account" },
+      solvers: [{ selector: { dnsNames }, dns01: { cloudflare: {
+        apiTokenSecretRef: { name: "labs-cloudflare-dns01", key: "api-token" },
+      } } }],
+    } },
+  }])
+  const certificate = await $`yq -o=json 'select(.kind == "Certificate")' - < ${bundle.stdout}`.json()
+  expect(certificate).toMatchObject({
+    metadata: { namespace: "labs" },
+    spec: {
+      issuerRef: { kind: "Issuer", name: "labs-acme" }, secretName: "labs-tls", dnsNames,
+      renewBeforePercentage: 33, privateKey: { rotationPolicy: "Always" },
+    },
+  })
+})
+
 test("only the loopback runtime gets the operator token, only Nginx gets the TLS key", async () => {
   const contract = await $`jq -s '
     INDEX(.[]; .kind) as $r |
@@ -46,17 +70,18 @@ test("only the loopback runtime gets the operator token, only Nginx gets the TLS
     INDEX($pod.volumes[]; .name) as $volumes |
     ($pod.containers[] | select(.name == "runtime")) as $runtime |
     {env: (INDEX($runtime.env[]; .name) | map_values(.value)),
+     secrets: ([$pod | .. | objects | .secretName // .secretKeyRef.name // .secretRef.name // empty] | sort),
      mounts: ([$pod.containers[] | .name as $owner | .volumeMounts[] |
        $volumes[.name].secret.secretName as $secret | select($secret) | [$owner, $secret, .mountPath, .readOnly]] | sort),
-     issuer: $r.Issuer.spec.ca.secretName, leaf: $r.Certificate.spec.secretName,
      token: [$r.ExternalSecret.spec.target.name, $r.ExternalSecret.spec.refreshPolicy,
        $r.ExternalSecret.spec.dataFrom[].sourceRef.generatorRef.kind, $r.Password.spec.secretKeys[]]}
   ' < ${resources.stdout}`.json()
   expect(contract).toEqual({
     env: { LABS_URL: `https://${domain}`, LABS_HOST: "127.0.0.1", LABS_PORT: "8080", LABS_TLS_TERMINATED: "1",
       LABS_ROOT: "/data/labs", LABS_TOKEN_FILE: "/run/labs/auth/token" },
+    secrets: ["labs-auth", "labs-tls"],
     mounts: [["https", "labs-tls", "/tls", true], ["runtime", "labs-auth", "/run/labs/auth", true]],
-    issuer: "labs-issuer", leaf: "labs-tls", token: ["labs-auth", "CreatedOnce", "Password", "token"],
+    token: ["labs-auth", "CreatedOnce", "Password", "token"],
   })
 })
 
@@ -125,12 +150,15 @@ test("the rendered edge verifies TLS, preserves authenticated app and MCP reques
   using scratch = mkdtempDisposableSync(join(tmpdir(), "labs-https-"))
   const dir = scratch.path
   const names = (await field('select(.kind == "Certificate") | .spec.dnsNames[]')).split("\n")
-  expect(names).toEqual([domain, `*.${domain}`])
   const san = `subjectAltName=${names.map(name => `DNS:${name}`).join(",")}`
   const key = ["-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:P-256", "-noenc"]
-  await $`openssl req -x509 ${key} -subj /CN=TestCA -days 1 -addext basicConstraints=critical,CA:TRUE -keyout ca.key -out ca.crt`.cwd(dir).quiet()
-  await $`openssl req -new ${key} -subj /CN=test -addext ${san} -keyout tls.key -out tls.csr`.cwd(dir).quiet()
-  await $`openssl x509 -req -in tls.csr -CA ca.crt -CAkey ca.key -days 1 -copy_extensions copy -out tls.crt`.cwd(dir).quiet()
+  const rootCA = join(dir, "root.pem")
+  mkdirSync(join(dir, "tls"))
+  await $`openssl req -x509 ${key} -subj /CN=TestRoot -days 1 -addext basicConstraints=critical,CA:TRUE -keyout root.key -out root.pem`.cwd(dir).quiet()
+  await $`openssl req -new ${key} -subj /CN=TestIssuer -addext basicConstraints=critical,CA:TRUE -keyout issuer.key -out issuer.csr`.cwd(dir).quiet()
+  await $`openssl x509 -req -in issuer.csr -CA root.pem -CAkey root.key -days 1 -copy_extensions copy -out issuer.pem`.cwd(dir).quiet()
+  await $`openssl req -new ${key} -subj /CN=test -addext ${san} -keyout tls/tls.key -out tls.csr`.cwd(dir).quiet()
+  await $`openssl x509 -req -in tls.csr -CA issuer.pem -CAkey issuer.key -days 1 -copy_extensions copy -out tls/tls.crt`.cwd(dir).quiet()
 
   // This peer observes only transport. Authentication and guest dispatch belong to Labs.
   await using peer = Bun.serve({
@@ -154,16 +182,22 @@ test("the rendered edge verifies TLS, preserves authenticated app and MCP reques
   await Bun.write(join(dir, "nginx.conf"), conf
     .replaceAll("listen 8443", `listen 127.0.0.1:${port}`)
     .replace("127.0.0.1:8080", `127.0.0.1:${peer.port}`)
-    .replaceAll("/tmp/", `${dir}/`).replace("default /tls;", `default ${dir};`))
+    .replaceAll("/tmp/", `${dir}/`).replace("default /tls;", `default ${dir}/tls;`))
   const run = ["nginx", "-p", `${dir}/`, "-e", "stderr", "-c", join(dir, "nginx.conf")]
   await $`${run} -t`.quiet()
   const probe = (await field('select(.kind == "Deployment") | .spec.template.spec.containers[] | select(.name == "https") | .readinessProbe.exec.command[]'))
-    .replace("/tls/", `${dir}/`).replace(":8443", `:${port}`).split("\n")
+    .replace(":8443", `:${port}`).split("\n")
   expect(probe).toContain(`${domain}:443:127.0.0.1:${port}`)
+  expect(probe).not.toContain("--cacert")
   const nginx = Bun.spawn([...run, "-g", "daemon off;"], { stderr: "inherit" })
   try {
-    expect(await $`${probe} --retry-connrefused --retry 2`.text()).toBe("ok")
-    const curl = ["curl", "-qsS", "--noproxy", "*", "--max-time", "3", "--cacert", `${dir}/ca.crt`, "--connect-to", `::127.0.0.1:${port}`]
+    // Simulate the image trust store, separate from the ACME Secret. A leaf alone must fail.
+    const check = () => $`CURL_CA_BUNDLE=${rootCA} ${probe} --retry-connrefused --retry 2`.quiet()
+    expect((await check().nothrow()).exitCode).toBe(60)
+    await $`cat issuer.pem >> tls/tls.crt`.cwd(dir).quiet()
+    expect(await check().text()).toBe("ok")
+    expect((await $`${probe}`.quiet().nothrow()).exitCode).toBe(60)
+    const curl = ["curl", "-qsS", "--noproxy", "*", "--max-time", "3", "--cacert", rootCA, "--connect-to", `::127.0.0.1:${port}`]
     for (const app of ["notes", "egg-timer"]) {
       const host = `${app}.${domain}`
       const target = `${host}/a%2Fb?search=ice%20cream`

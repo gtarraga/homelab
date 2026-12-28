@@ -4,7 +4,7 @@ metadata:
   name: labs
   namespace: flux-system
 spec:
-  # Keep the edge dark until the offline issuer, image and private routes are approved.
+  # Resuming starts public ACME issuance and brings up the private edge.
   suspend: true
   interval: 10m0s
   retryInterval: 1m
