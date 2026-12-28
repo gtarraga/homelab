@@ -1,0 +1,13 @@
+# Optional patch for the existing Labs entry. It inherits the suspension gate.
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: labs
+  namespace: flux-system
+spec:
+  path: ./projects/labs-synology-iscsi
+  postBuild:
+    substituteFrom:
+      - kind: ConfigMap
+        name: labs-synology-binding
+        optional: false

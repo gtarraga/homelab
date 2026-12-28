@@ -15,10 +15,10 @@ async function field(expression: string) {
 
 test("only a suspended Flux entry can deploy Labs", async () => {
   const cluster = await $`KUBECONFIG=/dev/null kubectl kustomize ${root}/clusters/local`.quiet()
-  const entry = await $`yq -o=json 'select(.kind == "Kustomization" and .spec.path == "./projects/labs")' - < ${cluster.stdout}`.json()
+  const entry = await $`yq -o=json 'select(.kind == "Kustomization" and (.spec.path == "./projects/labs" or .spec.path == "./projects/labs-synology-iscsi"))' - < ${cluster.stdout}`.json()
   expect(entry).toMatchObject({ metadata: { name: "labs" }, spec: { suspend: true } })
   const projects = await $`KUBECONFIG=/dev/null kubectl kustomize ${root}/projects`.quiet()
-  expect(await $`yq 'select(.metadata.namespace == "labs" or .metadata.name == "labs") | .kind' - < ${projects.stdout}`.text()).toBe("")
+  expect(await $`yq 'select(.metadata.namespace == "labs" or .metadata.name == "labs" or .spec.claimRef.namespace == "labs") | .kind' - < ${projects.stdout}`.text()).toBe("")
 })
 
 test("manifests restrict ingress to private HTTPS and deny all egress", async () => {
@@ -67,17 +67,58 @@ test("SQLite WAL gets one pod, an ext4 block volume and a private child director
   })
   await $`jq -es '
     def of($kind): map(select(.kind == $kind));
+    (of("PersistentVolume") == []) and
     (of("PersistentVolumeClaim") | length == 1 and .[0].metadata.name == "labs-data" and
       .[0].metadata.annotations["kustomize.toolkit.fluxcd.io/prune"] == "disabled" and
-      (.[0].spec | .storageClassName == "longhorn" and .volumeMode == "Filesystem" and .accessModes == ["ReadWriteOncePod"])) and
+      (.[0].spec | .storageClassName == "longhorn" and .volumeName == null and .resources.requests.storage == "10Gi" and
+        .volumeMode == "Filesystem" and .accessModes == ["ReadWriteOncePod"])) and
     (of("Deployment")[0].spec | .replicas == 1 and .strategy.type == "Recreate" and
-      (.template.spec | .securityContext.fsGroupChangePolicy == "OnRootMismatch" and
+      (.template.spec | .nodeSelector["kubernetes.io/hostname"] == "jitte" and
+        .securityContext.fsGroup == 10001 and .securityContext.fsGroupChangePolicy == "OnRootMismatch" and
         [.volumes[] | select(.persistentVolumeClaim.claimName == "labs-data") | .name] == ["data"] and
         [.containers[] | select(any(.volumeMounts[]; .name == "data")) | .name] == ["runtime"] and
         (.containers[] | select(.name == "runtime") |
+          .securityContext.runAsUser == 10001 and .securityContext.runAsGroup == 10001 and
           any(.volumeMounts[]; .name == "data" and .mountPath == "/data") and
           any(.env[]; .name == "LABS_ROOT" and .value == "/data/labs"))))
   ' < ${resources.stdout}`.quiet()
+})
+
+test("Synology selects one retained iSCSI LUN without changing the pod or enabling Flux", async () => {
+  using scratch = mkdtempDisposableSync(join(tmpdir(), "labs-iscsi-"))
+  const cluster = join(root, "clusters/local")
+  const patch = "labs-synology-iscsi.patch.yaml"
+  const path = "./projects/labs-synology-iscsi"
+  await $`cp ${cluster}/labs.yaml ${cluster}/${patch} ${scratch.path}/`.quiet()
+  await Bun.write(join(scratch.path, "kustomization.yaml"), Bun.YAML.stringify({ resources: ["labs.yaml"], patches: [{ path: patch }] }))
+  const selection = await $`KUBECONFIG=/dev/null kubectl kustomize ${scratch.path}`.text()
+  expect(Bun.YAML.parse(selection)).toMatchObject({
+    metadata: { name: "labs", namespace: "flux-system" },
+    spec: { path, suspend: true, postBuild: { substituteFrom: [{ kind: "ConfigMap", name: "labs-synology-binding", optional: false }] } },
+  })
+
+  const overlay = await $`KUBECONFIG=/dev/null kubectl kustomize ${join(root, path)}`.quiet()
+  const pv = await $`yq -o=json 'select(.kind == "PersistentVolume")' - < ${overlay.stdout}`.json()
+  expect(pv).toMatchObject({
+    metadata: { name: "labs-synology-iscsi", annotations: { "kustomize.toolkit.fluxcd.io/prune": "disabled" } },
+    spec: {
+      capacity: { storage: "10Gi" }, accessModes: ["ReadWriteOncePod"], volumeMode: "Filesystem",
+      persistentVolumeReclaimPolicy: "Retain", storageClassName: "",
+      claimRef: { namespace: "labs", name: "labs-data-synology" },
+      nodeAffinity: { required: { nodeSelectorTerms: [{ matchExpressions: [{ key: "kubernetes.io/hostname", operator: "In", values: ["jitte"] }] }] } },
+      csi: { driver: "csi.san.synology.com", volumeHandle: "${LABS_SYNOLOGY_LUN_UUID}", fsType: "ext4", volumeAttributes: { protocol: "iscsi" } },
+    },
+  })
+
+  // Only the claim and its reference may differ. This also checks the guest network and secret boundaries.
+  const expected = await $`jq -s 'map(
+    if .kind == "PersistentVolumeClaim" then
+      .metadata.name = "labs-data-synology" | .spec.storageClassName = "" | .spec.volumeName = "labs-synology-iscsi"
+    elif .kind == "Deployment" then
+      (.spec.template.spec.volumes[] | select(.name == "data").persistentVolumeClaim.claimName) = "labs-data-synology"
+    else . end)' < ${resources.stdout}`.json()
+  const actual = await $`yq -o=json 'select(.kind != "PersistentVolume")' - < ${overlay.stdout} | jq -s .`.json()
+  expect(actual).toEqual(expected)
 })
 
 test("the rendered edge verifies TLS, preserves authenticated app and MCP requests and rejects misdirected hosts", async () => {

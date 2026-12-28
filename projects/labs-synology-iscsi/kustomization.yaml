@@ -1,0 +1,18 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../labs
+  - volume.yaml
+patches:
+  # Use a distinct claim. Never change the class of a bound Longhorn PVC.
+  - target: {kind: PersistentVolumeClaim, name: labs-data, namespace: labs}
+    patch: |-
+      - op: replace
+        path: /metadata/name
+        value: labs-data-synology
+      - op: replace
+        path: /spec/storageClassName
+        value: ""
+      - op: add
+        path: /spec/volumeName
+        value: labs-synology-iscsi
