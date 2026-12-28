@@ -6,17 +6,23 @@ import { join } from "node:path"
 
 const root = join(import.meta.dir, "..")
 const project = join(root, "projects/labs")
+const synology = "./projects/labs-synology-iscsi"
 const domain = "labs.stoneforge.dev"
-const bundle = await $`KUBECONFIG=/dev/null kubectl kustomize ${project}`.quiet()
+const bundle = await $`KUBECONFIG=/dev/null kubectl kustomize ${join(root, synology)}`.quiet()
 const resources = await $`yq -o=json -I=0 '.' - < ${bundle.stdout}`.quiet()
 async function field(expression: string) {
   return (await $`yq -er ${expression} - < ${bundle.stdout}`.text()).trimEnd()
 }
 
-test("only a suspended Flux entry can deploy Labs", async () => {
+test("the only Labs Flux entry selects Synology, requires its binding and stays suspended", async () => {
   const cluster = await $`KUBECONFIG=/dev/null kubectl kustomize ${root}/clusters/local`.quiet()
-  const entry = await $`yq -o=json 'select(.kind == "Kustomization" and (.spec.path == "./projects/labs" or .spec.path == "./projects/labs-synology-iscsi"))' - < ${cluster.stdout}`.json()
-  expect(entry).toMatchObject({ metadata: { name: "labs" }, spec: { suspend: true } })
+  const entries = await $`yq -o=json '.' - < ${cluster.stdout} | jq -s 'map(select(.kind == "Kustomization" and
+    (.metadata.name == "labs" or .spec.path == "./projects/labs" or .spec.path == "./projects/labs-synology-iscsi")) |
+    {name: .metadata.name, namespace: .metadata.namespace, path: .spec.path, suspend: .spec.suspend, postBuild: .spec.postBuild})'`.json()
+  expect(entries).toEqual([{
+    name: "labs", namespace: "flux-system", path: synology, suspend: true,
+    postBuild: { substituteFrom: [{ kind: "ConfigMap", name: "labs-synology-binding", optional: false }] },
+  }])
   const projects = await $`KUBECONFIG=/dev/null kubectl kustomize ${root}/projects`.quiet()
   expect(await $`yq 'select(.metadata.namespace == "labs" or .metadata.name == "labs" or .spec.claimRef.namespace == "labs") | .kind' - < ${projects.stdout}`.text()).toBe("")
 })
@@ -35,7 +41,7 @@ test("manifests restrict ingress to private HTTPS and deny all egress", async ()
       [.[] | .spec.ingress[]?] == [{from: ($ranges | map({ipBlock:{cidr:.}})), ports:[{port:8443,protocol:"TCP"}]}]) and
     (of("Deployment")[0].spec.template.spec | (.hostNetwork != true) and .automountServiceAccountToken == false and
       all(.containers[]; .imagePullPolicy == "Never" and .securityContext.readOnlyRootFilesystem == true) and
-      all(.volumes[]; has("configMap") or has("secret") or has("emptyDir") or .persistentVolumeClaim.claimName == "labs-data"))
+      all(.volumes[]; has("configMap") or has("secret") or has("emptyDir") or .persistentVolumeClaim.claimName == "labs-data-synology"))
   ' < ${resources.stdout}`.quiet()
 })
 
@@ -85,68 +91,52 @@ test("only the loopback runtime gets the operator token, only Nginx gets the TLS
   })
 })
 
-test("SQLite WAL gets one pod, an ext4 block volume and a private child directory", async () => {
-  const storage = Bun.YAML.parse(await Bun.file(join(root, "infrastructure/storage/longhorn/storageclass.yaml")).text())
-  expect(storage).toMatchObject({
-    metadata: { name: "longhorn" }, provisioner: "driver.longhorn.io", reclaimPolicy: "Retain", parameters: { fsType: "ext4" },
-  })
-  await $`jq -es '
-    def of($kind): map(select(.kind == $kind));
-    (of("PersistentVolume") == []) and
-    (of("PersistentVolumeClaim") | length == 1 and .[0].metadata.name == "labs-data" and
-      .[0].metadata.annotations["kustomize.toolkit.fluxcd.io/prune"] == "disabled" and
-      (.[0].spec | .storageClassName == "longhorn" and .volumeName == null and .resources.requests.storage == "10Gi" and
-        .volumeMode == "Filesystem" and .accessModes == ["ReadWriteOncePod"])) and
-    (of("Deployment")[0].spec | .replicas == 1 and .strategy.type == "Recreate" and
-      (.template.spec | .nodeSelector["kubernetes.io/hostname"] == "jitte" and
-        .securityContext.fsGroup == 10001 and .securityContext.fsGroupChangePolicy == "OnRootMismatch" and
-        [.volumes[] | select(.persistentVolumeClaim.claimName == "labs-data") | .name] == ["data"] and
-        [.containers[] | select(any(.volumeMounts[]; .name == "data")) | .name] == ["runtime"] and
-        (.containers[] | select(.name == "runtime") |
-          .securityContext.runAsUser == 10001 and .securityContext.runAsGroup == 10001 and
-          any(.volumeMounts[]; .name == "data" and .mountPath == "/data") and
-          any(.env[]; .name == "LABS_ROOT" and .value == "/data/labs"))))
-  ' < ${resources.stdout}`.quiet()
-})
-
-test("Synology selects one retained iSCSI LUN without changing the pod or enabling Flux", async () => {
-  using scratch = mkdtempDisposableSync(join(tmpdir(), "labs-iscsi-"))
-  const cluster = join(root, "clusters/local")
-  const patch = "labs-synology-iscsi.patch.yaml"
-  const path = "./projects/labs-synology-iscsi"
-  await $`cp ${cluster}/labs.yaml ${cluster}/${patch} ${scratch.path}/`.quiet()
-  await Bun.write(join(scratch.path, "kustomization.yaml"), Bun.YAML.stringify({ resources: ["labs.yaml"], patches: [{ path: patch }] }))
-  const selection = await $`KUBECONFIG=/dev/null kubectl kustomize ${scratch.path}`.text()
-  expect(Bun.YAML.parse(selection)).toMatchObject({
-    metadata: { name: "labs", namespace: "flux-system" },
-    spec: { path, suspend: true, postBuild: { substituteFrom: [{ kind: "ConfigMap", name: "labs-synology-binding", optional: false }] } },
-  })
-
-  const overlay = await $`KUBECONFIG=/dev/null kubectl kustomize ${join(root, path)}`.quiet()
-  const pv = await $`yq -o=json 'select(.kind == "PersistentVolume")' - < ${overlay.stdout}`.json()
+test("Files, SQLite and releases share one exclusive retained Synology ext4 volume", async () => {
+  const pv = await $`yq -o=json 'select(.kind == "PersistentVolume")' - < ${bundle.stdout}`.json()
   expect(pv).toMatchObject({
     metadata: { name: "labs-synology-iscsi", annotations: { "kustomize.toolkit.fluxcd.io/prune": "disabled" } },
     spec: {
-      capacity: { storage: "10Gi" }, accessModes: ["ReadWriteOncePod"], volumeMode: "Filesystem",
+      capacity: { storage: "100Gi" }, accessModes: ["ReadWriteOncePod"], volumeMode: "Filesystem",
       persistentVolumeReclaimPolicy: "Retain", storageClassName: "",
       claimRef: { namespace: "labs", name: "labs-data-synology" },
       nodeAffinity: { required: { nodeSelectorTerms: [{ matchExpressions: [{ key: "kubernetes.io/hostname", operator: "In", values: ["jitte"] }] }] } },
       csi: { driver: "csi.san.synology.com", volumeHandle: "${LABS_SYNOLOGY_LUN_UUID}", fsType: "ext4", volumeAttributes: { protocol: "iscsi" } },
     },
   })
+  await $`jq -es '
+    def of($kind): map(select(.kind == $kind));
+    (of("PersistentVolumeClaim") | length == 1 and .[0].metadata.name == "labs-data-synology" and .[0].metadata.namespace == "labs" and
+      .[0].metadata.annotations["kustomize.toolkit.fluxcd.io/prune"] == "disabled" and
+      (.[0].spec | .storageClassName == "" and .volumeName == "labs-synology-iscsi" and .resources.requests.storage == "100Gi" and
+        .volumeMode == "Filesystem" and .accessModes == ["ReadWriteOncePod"])) and
+    (of("Deployment")[0].spec | .replicas == 1 and .strategy.type == "Recreate" and
+      (.template.spec | .nodeSelector["kubernetes.io/hostname"] == "jitte" and
+        .securityContext.fsGroup == 10001 and .securityContext.fsGroupChangePolicy == "OnRootMismatch" and
+        [.volumes[] | select(.persistentVolumeClaim.claimName == "labs-data-synology") | .name] == ["data"] and
+        [.containers[] | select(any(.volumeMounts[]; .name == "data")) | .name] == ["runtime"] and
+        (.containers[] | select(.name == "runtime") |
+          .securityContext.runAsUser == 10001 and .securityContext.runAsGroup == 10001 and
+          [.volumeMounts[] | select(.mountPath | startswith("/data"))] == [{name:"data",mountPath:"/data"}] and
+          any(.env[]; .name == "LABS_ROOT" and .value == "/data/labs"))))
+  ' < ${resources.stdout}`.quiet()
+})
 
-  // Only the claim and its reference may differ. This also checks the guest network and secret boundaries.
-  const expected = await $`jq -s 'map(
+test("the unselected Longhorn base differs only in storage", async () => {
+  const storage = Bun.YAML.parse(await Bun.file(join(root, "infrastructure/storage/longhorn/storageclass.yaml")).text())
+  expect(storage).toMatchObject({
+    metadata: { name: "longhorn" }, provisioner: "driver.longhorn.io", reclaimPolicy: "Retain", parameters: { fsType: "ext4" },
+  })
+  const expected = await $`jq -s 'map(select(.kind != "PersistentVolume") |
     if .kind == "PersistentVolumeClaim" then
-      .metadata.name = "labs-data-synology" | .spec.storageClassName = "" | .spec.volumeName = "labs-synology-iscsi"
+      .metadata.name = "labs-data" | .spec.storageClassName = "longhorn" | .spec.resources.requests.storage = "10Gi" | del(.spec.volumeName)
     elif .kind == "Deployment" then
-      (.spec.template.spec.volumes[] | select(.name == "data").persistentVolumeClaim.claimName) = "labs-data-synology"
+      (.spec.template.spec.volumes[] | select(.name == "data").persistentVolumeClaim.claimName) = "labs-data"
     else . end)' < ${resources.stdout}`.json()
-  const actual = await $`yq -o=json 'select(.kind != "PersistentVolume")' - < ${overlay.stdout} | jq -s .`.json()
+  const actual = await $`KUBECONFIG=/dev/null kubectl kustomize ${project} | yq -o=json '.' - | jq -s .`.json()
   expect(actual).toEqual(expected)
 })
 
-test("the rendered edge verifies TLS, preserves authenticated app and MCP requests and rejects misdirected hosts", async () => {
+test("the rendered edge verifies TLS and preserves app, MCP, Files upload and video range requests", async () => {
   using scratch = mkdtempDisposableSync(join(tmpdir(), "labs-https-"))
   const dir = scratch.path
   const names = (await field('select(.kind == "Certificate") | .spec.dnsNames[]')).split("\n")
@@ -161,12 +151,21 @@ test("the rendered edge verifies TLS, preserves authenticated app and MCP reques
   await $`openssl x509 -req -in tls.csr -CA issuer.pem -CAkey issuer.key -days 1 -copy_extensions copy -out tls/tls.crt`.cwd(dir).quiet()
 
   // This peer observes only transport. Authentication and guest dispatch belong to Labs.
+  const view = `/api/files/${crypto.randomUUID()}/view`
+  const videoHeaders = {
+    "content-type": "video/webm", "accept-ranges": "bytes", "content-range": "bytes 19-22/97", "content-length": "4",
+    "cache-control": "no-store", "x-content-type-options": "nosniff", "cross-origin-resource-policy": "same-origin",
+    "content-security-policy": "default-src 'none'; media-src 'self'",
+  }
   await using peer = Bun.serve({
     hostname: "127.0.0.1", port: 0,
     async fetch(request) {
       const { headers, url, method } = request
       if (url === `http://${domain}/healthz`) return new Response("ok")
       if (!headers.has("authorization")) return new Response(null, { status: 401 })
+      if (url === `http://${domain}${view}` && headers.get("range") === "bytes=19-22") {
+        return new Response("seek", { status: 206, headers: videoHeaders })
+      }
       return Response.json({
         url, method, origin: headers.get("origin"), auth: headers.get("authorization"),
         proto: headers.get("x-forwarded-proto"), client: headers.get("x-forwarded-for"),
@@ -207,8 +206,21 @@ test("the rendered edge verifies TLS, preserves authenticated app and MCP reques
     const base = `https://${domain}`
     const reply = await $`${curl} -H 'Authorization: Bearer test' -H ${`Origin: ${base}`} -d '{}' ${base}/mcp`.json()
     expect(reply).toMatchObject({ url: `http://${domain}/mcp`, method: "POST", origin: base, auth: "Bearer test", bytes: 2 })
-    const upload = Buffer.from(Buffer.alloc(8 * 1024 * 1024).toString("base64"))
-    expect(await $`${curl} -H 'Authorization: Bearer test' --data-binary @- ${base}/api/deploy < ${upload}`.json()).toMatchObject({ bytes: upload.length })
+    const content = Buffer.alloc(8 * 1024 * 1024).toString("base64")
+    for (const [route, input] of [
+      ["deploy", { manifest: { id: "notes" }, files: [{ path: "server.ts", content }] }],
+      ["files", { title: "Clip", kind: "video", mediaType: "video/webm", content }],
+    ] as const) {
+      const upload = Buffer.from(JSON.stringify(input))
+      const received = await $`${curl} -f -H 'Authorization: Bearer test' -H 'Content-Type: application/json' --data-binary @- ${base}/api/${route} < ${upload}`.json()
+      expect(received).toMatchObject({ url: `http://${domain}/api/${route}`, method: "POST", bytes: upload.length })
+    }
+    const range = await $`${curl} -i -H 'Authorization: Bearer test' --range 19-22 ${base}${view}`.text()
+    const [headers = "", body] = range.split("\r\n\r\n")
+    expect(headers).toMatch(/^HTTP\/1\.1 206 /)
+    const lines = headers.toLowerCase().split("\r\n")
+    for (const [name, value] of Object.entries(videoHeaders)) expect(lines).toContain(`${name}: ${value}`)
+    expect(body).toBe("seek")
     expect(await $`${curl} -o /dev/null -w '%{http_code}' ${base}/mcp`.text()).toBe("401")
     expect(await $`${curl} -o /dev/null -w '%{http_code}' -H ${`Host: notes.${domain}`} ${base}/`.text()).toBe("421")
     for (const host of ["outside.invalid", `nested.notes.${domain}`]) {

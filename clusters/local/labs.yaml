@@ -15,7 +15,12 @@ spec:
   sourceRef:
     kind: GitRepository
     name: flux-system
-  path: ./projects/labs
+  path: ./projects/labs-synology-iscsi
+  postBuild:
+    substituteFrom:
+      - kind: ConfigMap
+        name: labs-synology-binding
+        optional: false
   prune: true
   healthChecks:
     - apiVersion: apps/v1

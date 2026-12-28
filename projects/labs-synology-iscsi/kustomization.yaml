@@ -16,3 +16,9 @@ patches:
       - op: add
         path: /spec/volumeName
         value: labs-synology-iscsi
+replacements:
+  # Claim the entire LUN, independently of the unused Longhorn base's size.
+  - source: {kind: PersistentVolume, name: labs-synology-iscsi, fieldPath: spec.capacity.storage}
+    targets:
+      - select: {kind: PersistentVolumeClaim, name: labs-data-synology}
+        fieldPaths: [spec.resources.requests.storage]

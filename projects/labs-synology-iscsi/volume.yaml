@@ -5,7 +5,8 @@ metadata:
   annotations:
     kustomize.toolkit.fluxcd.io/prune: disabled
 spec:
-  capacity: {storage: 10Gi}
+  # Must match the dedicated LUN before activation. This does not resize it.
+  capacity: {storage: 100Gi}
   volumeMode: Filesystem
   accessModes: [ReadWriteOncePod]
   persistentVolumeReclaimPolicy: Retain
