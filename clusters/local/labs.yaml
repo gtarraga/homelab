@@ -4,7 +4,7 @@ metadata:
   name: labs
   namespace: flux-system
 spec:
-  # Resuming starts public ACME issuance and brings up the private edge.
+  # Keep suspended. Even with the Pod scheduling gate, resuming starts ACME issuance.
   suspend: true
   interval: 10m0s
   retryInterval: 1m

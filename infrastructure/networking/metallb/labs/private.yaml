@@ -1,0 +1,25 @@
+apiVersion: metallb.io/v1beta1
+kind: IPAddressPool
+metadata:
+  name: labs-private
+  namespace: metallb-system
+spec:
+  addresses: [192.168.1.69/32]
+  autoAssign: false
+  serviceAllocation:
+    namespaces: [labs]
+---
+apiVersion: metallb.io/v1beta1
+kind: L2Advertisement
+metadata:
+  name: labs-private
+  namespace: metallb-system
+spec:
+  # With externalTrafficPolicy: Local only the worker with the ready endpoint announces.
+  ipAddressPools: [labs-private]
+  nodeSelectors:
+    - matchExpressions:
+        - {key: stoneforge.dev.node-restriction.kubernetes.io/labs-worker, operator: In, values: ["true"]}
+        - {key: node-role.kubernetes.io/control-plane, operator: DoesNotExist}
+        - {key: node-role.kubernetes.io/master, operator: DoesNotExist}
+        - {key: node-role.kubernetes.io/etcd, operator: DoesNotExist}

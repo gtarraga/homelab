@@ -13,11 +13,7 @@ spec:
   # Prebind in both directions. No dynamic provisioning or default StorageClass.
   storageClassName: ""
   claimRef: {namespace: labs, name: labs-data-synology}
-  nodeAffinity:
-    required:
-      nodeSelectorTerms:
-        - matchExpressions:
-            - {key: kubernetes.io/hostname, operator: In, values: [jitte]}
+  # Kustomize copies the Deployment's eligible workers to spec.nodeAffinity.required.
   csi:
     driver: csi.san.synology.com
     # Synology CSI resolves the LUN UUID to its dedicated target via DSM.

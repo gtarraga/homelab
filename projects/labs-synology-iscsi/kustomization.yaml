@@ -22,3 +22,12 @@ replacements:
     targets:
       - select: {kind: PersistentVolumeClaim, name: labs-data-synology}
         fieldPaths: [spec.resources.requests.storage]
+  # Eligibility is shared, not ownership. The disk must still have only one initiator.
+  - source:
+      kind: Deployment
+      name: labs
+      fieldPath: spec.template.spec.affinity.nodeAffinity.requiredDuringSchedulingIgnoredDuringExecution
+    targets:
+      - select: {kind: PersistentVolume, name: labs-synology-iscsi}
+        fieldPaths: [spec.nodeAffinity.required]
+        options: {create: true}

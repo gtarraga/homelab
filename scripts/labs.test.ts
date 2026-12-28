@@ -23,8 +23,51 @@ test("the only Labs Flux entry selects Synology, requires its binding and stays 
     name: "labs", namespace: "flux-system", path: synology, suspend: true,
     postBuild: { substituteFrom: [{ kind: "ConfigMap", name: "labs-synology-binding", optional: false }] },
   }])
+  expect((await $`yq 'select(.kind == "Kustomization" and .metadata.name == "metallb-config") | .spec.path' - < ${cluster.stdout}`.text()).trim()).toBe("./infrastructure/networking/metallb/config")
   const projects = await $`KUBECONFIG=/dev/null kubectl kustomize ${root}/projects`.quiet()
   expect(await $`yq 'select(.metadata.namespace == "labs" or .metadata.name == "labs" or .spec.claimRef.namespace == "labs") | .kind' - < ${projects.stdout}`.text()).toBe("")
+  for (const render of [cluster, projects, bundle]) {
+    expect(await $`yq 'select(.apiVersion | contains("medik8s.io")) | .kind' - < ${render.stdout}`.text()).toBe("")
+  }
+})
+
+test("a replacement waits before CSI staging, even after losing contact with the writer", async () => {
+  const pod = await $`jq -s 'map(select(.kind == "Deployment") | .spec.template.spec |
+    {nodeName, schedulerName, nodeSelector, schedulingGates, tolerations})' < ${resources.stdout}`.json()
+  expect(pod).toEqual([{
+    nodeName: null, schedulerName: null,
+    nodeSelector: { "kubernetes.io/os": "linux", "kubernetes.io/arch": "amd64" },
+    schedulingGates: [{ name: "labs.stoneforge.dev/writer-excluded" }],
+    tolerations: ["not-ready", "unreachable"].map(state => ({
+      key: `node.kubernetes.io/${state}`, operator: "Exists", effect: "NoExecute",
+    })),
+  }])
+})
+
+test("the pod, disk and private IP can move together without moving other LAN services", async () => {
+  const workers = [{ matchExpressions: [
+    { key: "stoneforge.dev.node-restriction.kubernetes.io/labs-worker", operator: "In", values: ["true"] },
+    ...["control-plane", "master", "etcd"].map(role => ({ key: `node-role.kubernetes.io/${role}`, operator: "DoesNotExist" })),
+  ] }]
+  const topology = await $`jq -s 'INDEX(.[]; .kind) as $r | {
+    pod: $r.Deployment.spec.template.spec.affinity.nodeAffinity.requiredDuringSchedulingIgnoredDuringExecution.nodeSelectorTerms,
+    disk: $r.PersistentVolume.spec.nodeAffinity.required.nodeSelectorTerms,
+    pool: $r.Service.metadata.annotations["metallb.io/address-pool"], ip: $r.Service.metadata.annotations["metallb.io/loadBalancerIPs"]
+  }' < ${resources.stdout}`.json()
+  expect(topology).toEqual({pod: workers, disk: workers, pool: "labs-private", ip: "192.168.1.69"})
+  const metallb = join(root, "infrastructure/networking/metallb")
+  const active = await $`KUBECONFIG=/dev/null kubectl kustomize ${metallb}/config | yq -o=json '.' - | jq -s '
+    map(if .kind == "IPAddressPool" and .metadata.name == "home-lan" then .spec.addresses[1] = "192.168.1.56-192.168.1.68" else . end)'`.json()
+  const candidate = await $`KUBECONFIG=/dev/null kubectl kustomize ${metallb}/labs | yq -o=json '.' - | jq -s '{
+    other: map(select(.metadata.name != "labs-private")),
+    labs: map(select(.metadata.name == "labs-private") | {kind, namespace: .metadata.namespace, spec})
+  }'`.json()
+  expect(candidate).toEqual({other: active, labs: [
+    {kind: "IPAddressPool", namespace: "metallb-system", spec: {
+      addresses: ["192.168.1.69/32"], autoAssign: false, serviceAllocation: {namespaces: ["labs"]},
+    }},
+    {kind: "L2Advertisement", namespace: "metallb-system", spec: {ipAddressPools: ["labs-private"], nodeSelectors: workers}},
+  ]})
 })
 
 test("manifests restrict ingress to private HTTPS and deny all egress", async () => {
@@ -99,7 +142,6 @@ test("Files, SQLite and releases share one exclusive retained Synology ext4 volu
       capacity: { storage: "100Gi" }, accessModes: ["ReadWriteOncePod"], volumeMode: "Filesystem",
       persistentVolumeReclaimPolicy: "Retain", storageClassName: "",
       claimRef: { namespace: "labs", name: "labs-data-synology" },
-      nodeAffinity: { required: { nodeSelectorTerms: [{ matchExpressions: [{ key: "kubernetes.io/hostname", operator: "In", values: ["jitte"] }] }] } },
       csi: { driver: "csi.san.synology.com", volumeHandle: "${LABS_SYNOLOGY_LUN_UUID}", fsType: "ext4", volumeAttributes: { protocol: "iscsi" } },
     },
   })
@@ -110,8 +152,7 @@ test("Files, SQLite and releases share one exclusive retained Synology ext4 volu
       (.[0].spec | .storageClassName == "" and .volumeName == "labs-synology-iscsi" and .resources.requests.storage == "100Gi" and
         .volumeMode == "Filesystem" and .accessModes == ["ReadWriteOncePod"])) and
     (of("Deployment")[0].spec | .replicas == 1 and .strategy.type == "Recreate" and
-      (.template.spec | .nodeSelector["kubernetes.io/hostname"] == "jitte" and
-        .securityContext.fsGroup == 10001 and .securityContext.fsGroupChangePolicy == "OnRootMismatch" and
+      (.template.spec | .securityContext.fsGroup == 10001 and .securityContext.fsGroupChangePolicy == "OnRootMismatch" and
         [.volumes[] | select(.persistentVolumeClaim.claimName == "labs-data-synology") | .name] == ["data"] and
         [.containers[] | select(any(.volumeMounts[]; .name == "data")) | .name] == ["runtime"] and
         (.containers[] | select(.name == "runtime") |

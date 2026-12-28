@@ -1,0 +1,43 @@
+# Offline Medik8s v5.8.0 fixture. Not a Flux resource. No BMC addresses or credentials.
+apiVersion: fence-agents-remediation.medik8s.io/v1alpha1
+kind: FenceAgentsRemediationTemplate
+metadata:
+  name: labs-canary-off
+  namespace: labs-recovery-canary
+spec:
+  template:
+    spec:
+      agent: fence_redfish
+      sharedparameters:
+        --action: "off"
+      nodeSecretNames:
+        canary-a: canary-a-redfish
+        canary-b: canary-b-redfish
+      # Post-fence cleanup only. This cannot grant a disk or clear a scheduling gate.
+      remediationStrategy: OutOfServiceTaint
+---
+apiVersion: remediation.medik8s.io/v1alpha1
+kind: NodeHealthCheck
+metadata:
+  name: labs-canary
+spec:
+  pauseRequests: [unverified-fencing]
+  selector:
+    matchLabels:
+      stoneforge.dev.node-restriction.kubernetes.io/labs-canary: "true"
+    matchExpressions:
+      - {key: kubernetes.io/hostname, operator: In, values: [canary-a, canary-b]}
+      - {key: node-role.kubernetes.io/control-plane, operator: DoesNotExist}
+      - {key: node-role.kubernetes.io/master, operator: DoesNotExist}
+      - {key: node-role.kubernetes.io/etcd, operator: DoesNotExist}
+  minHealthy: 1
+  # Do not readmit the fenced host automatically. Recovery of Labs is separate.
+  healthyDelay: -1s
+  unhealthyConditions:
+    - {type: Ready, status: "False", duration: 300s}
+    - {type: Ready, status: Unknown, duration: 300s}
+  remediationTemplate:
+    apiVersion: fence-agents-remediation.medik8s.io/v1alpha1
+    kind: FenceAgentsRemediationTemplate
+    name: labs-canary-off
+    namespace: labs-recovery-canary

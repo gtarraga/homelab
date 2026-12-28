@@ -3,7 +3,7 @@ kind: Service
 metadata:
   name: labs
   annotations:
-    metallb.io/address-pool: home-lan
+    metallb.io/address-pool: labs-private
     metallb.io/loadBalancerIPs: 192.168.1.69
 spec:
   type: LoadBalancer

@@ -25,10 +25,25 @@ spec:
     metadata:
       labels: {app: labs}
     spec:
-      # The home-lan L2 advertisement and Local service must share a node.
+      # Every new Pod must wait BEFORE scheduling and CSI staging. No releaser is installed.
+      schedulingGates:
+        - name: labs.stoneforge.dev/writer-excluded
+      # Heartbeat loss can trigger fencing, never an eviction-based handoff.
+      tolerations:
+        - {key: node.kubernetes.io/not-ready, operator: Exists, effect: NoExecute}
+        - {key: node.kubernetes.io/unreachable, operator: Exists, effect: NoExecute}
       nodeSelector:
-        kubernetes.io/hostname: jitte
         kubernetes.io/arch: amd64
+        kubernetes.io/os: linux
+      affinity:
+        nodeAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            nodeSelectorTerms:
+              - matchExpressions:
+                  - {key: stoneforge.dev.node-restriction.kubernetes.io/labs-worker, operator: In, values: ["true"]}
+                  - {key: node-role.kubernetes.io/control-plane, operator: DoesNotExist}
+                  - {key: node-role.kubernetes.io/master, operator: DoesNotExist}
+                  - {key: node-role.kubernetes.io/etcd, operator: DoesNotExist}
       automountServiceAccountToken: false
       enableServiceLinks: false
       securityContext:
