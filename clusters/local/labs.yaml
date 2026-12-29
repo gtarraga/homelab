@@ -10,7 +10,6 @@ spec:
   timeout: 5m
   dependsOn:
     - name: infra
-    - name: metallb-config
   sourceRef:
     kind: GitRepository
     name: flux-system

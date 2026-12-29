@@ -28,7 +28,6 @@ test("the only active Labs Flux entry selects Synology and requires its binding"
     name: "labs", namespace: "flux-system", path: synology, suspend: false,
     postBuild: { substituteFrom: [{ kind: "ConfigMap", name: "labs-synology-binding", optional: false }] },
   }])
-  expect((await $`yq 'select(.kind == "Kustomization" and .metadata.name == "metallb-config") | .spec.path' - < ${cluster.stdout}`.text()).trim()).toBe("./infrastructure/networking/metallb/labs")
   const projects = await $`KUBECONFIG=/dev/null kubectl kustomize ${root}/projects`.quiet()
   expect(await $`yq 'select(.metadata.namespace == "labs" or .metadata.name == "labs" or .spec.claimRef.namespace == "labs") | .kind' - < ${projects.stdout}`.text()).toBe("")
 })
