@@ -11,6 +11,10 @@ spec:
     # Keep ingress reachable through the same node used by Tailnet split DNS.
     nodeSelector:
       kubernetes.io/hostname: jitte
+    # MetalLB announces home-lan only on jitte. Keep the source for IP allowlists.
+    service:
+      spec:
+        externalTrafficPolicy: Local
     ports:
       web:
         hostPort: 80

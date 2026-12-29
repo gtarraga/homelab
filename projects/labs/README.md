@@ -23,7 +23,7 @@ If the certificate and pod are ready but the gateway rejects `10.42.0.1`, it see
 
 ### Preserve client addresses on the shared gateway
 
-Before switching, inventory `kubectl get middleware,middlewaretcp -A -o yaml` and check routes that apply a source filter **after** login. A 401 does not test that filter. In particular, coordinate the unmanaged `projects/labs-pelts-devices` rule with its owner before changing either path. Preserve its login requirement. Record the old ranges and compare existing services from both networks before and after.
+Before switching, inventory `kubectl get middleware,middlewaretcp -A -o yaml` and check routes that apply a source filter **after** login. A 401 does not test that filter. Record the old ranges and compare existing services from both networks before and after. Keep the legacy Pelts writer stopped and its Service fenced while the migrated app accepts writes. Never restart it against a stale save.
 
 For LAN traffic, Traefik needs `externalTrafficPolicy: Local` and a ready endpoint on the MetalLB announcer (`jitte`). For tailnet traffic, run `sudo env CHECK_ONLY=1 sh scripts/configure-gateway-source.sh` on `jitte` first. Verify the tailnet address, pod subnet, bridge and translated HTTPS port against the node and Traefik pod. After approval, `sudo sh scripts/configure-gateway-source.sh` installs the persistent host rule outside Flux. Repeat this step when rebuilding the node. It preserves the source only for tailnet HTTPS to that host and port, leaving other subnet traffic masqueraded.
 
@@ -145,6 +145,8 @@ cert-manager rotates the leaf key and renews automatically with 33% of the issue
 Use `LABS_URL=https://labs.stoneforge.dev` and the normal trust stores in browsers, Bun and the private Executor. No additional root installation or CA override is needed. Block public DNS fallback for this subtree, bypass external proxies and keep certificate verification enabled.
 
 External Secrets generates `labs-auth` key `token` locally once. Treat it as a full operator credential. Supply it through a secure client secret store as `LABS_TOKEN` to the CLI, as the password for browser user `labs`, or as a bearer credential for Streamable HTTP at `https://labs.stoneforge.dev/mcp`. No tokens in source, URLs or generated Executor files. Restart the runtime after rotating the token and reconnect clients.
+
+For one app, use Basic user `app` on its own HTTPS hostname. Follow the Labs grant format: one random 64-character lowercase hex password per recipient, with its ASCII SHA-256 hex digest as the key and the app ID as the value in the `labs-grants` Secret. Keep passwords in a password manager. Mount the whole directory read-only into the runtime, never a `subPath`. Missing grants deny access. After removal, verify a 401 with the old password once the kubelet refreshes the projection. Do not change DNS, ingress or the operator token to share an app.
 
 Generate the private Executor app with `bun mcp/executor-files.ts` in the Labs checkout using just `LABS_URL`. Install on a self-hosted Executor with private reachability, then connect through its credential form. Check both apps with `list_apps`, `app_status` and `app_versions`, and shared files with `files_search`, `files_read` and `files_fetch`. Verify approval before `sleep_app`, `wake_app`, `rollback_app`, `files_upload`, `files_update` or `files_delete`. Do not expose the edge to a hosted runner to make these checks pass.
 

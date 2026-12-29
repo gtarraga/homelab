@@ -51,7 +51,7 @@ spec:
         seccompProfile: {type: RuntimeDefault}
       containers:
         - name: runtime
-          image: localhost/labs:git-309bad6ae2d3
+          image: localhost/labs:git-d38f4143a7c4
           imagePullPolicy: Never
           env:
             - {name: LABS_URL, value: 'https://labs.stoneforge.dev'}
@@ -60,6 +60,7 @@ spec:
             - {name: LABS_TLS_TERMINATED, value: '1'}
             - {name: LABS_ROOT, value: /data/labs}
             - {name: LABS_TOKEN_FILE, value: /run/labs/auth/token}
+            - {name: LABS_GRANTS_DIR, value: /run/labs/grants}
           securityContext:
             runAsUser: 10001
             runAsGroup: 10001
@@ -71,6 +72,7 @@ spec:
             limits: {cpu: '2', memory: 2Gi}
           volumeMounts:
             - {name: auth, mountPath: /run/labs/auth, readOnly: true}
+            - {name: grants, mountPath: /run/labs/grants, readOnly: true}
             - {name: data, mountPath: /data}
             - {name: runtime-tmp, mountPath: /tmp}
         - name: https
@@ -114,6 +116,8 @@ spec:
           secret: {secretName: labs-tls, defaultMode: 0440}
         - name: auth
           secret: {secretName: labs-auth, defaultMode: 0440}
+        - name: grants
+          secret: {secretName: labs-grants, defaultMode: 0440, optional: true}
         - name: data
           persistentVolumeClaim: {claimName: labs-data}
         - name: runtime-tmp
