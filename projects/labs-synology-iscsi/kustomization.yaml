@@ -1,0 +1,90 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../labs
+  - volume.yaml
+patches:
+  # Use a distinct claim. Never change the class of a bound Longhorn PVC.
+  - target: {kind: PersistentVolumeClaim, name: labs-data, namespace: labs}
+    patch: |-
+      - op: replace
+        path: /metadata/name
+        value: labs-data-synology
+      - op: replace
+        path: /spec/storageClassName
+        value: ""
+      - op: add
+        path: /spec/volumeName
+        value: labs-synology-iscsi
+  # Change only this hostname after manually transferring NAS access. Keep PV affinity stable.
+  - target: {kind: Deployment, name: labs, namespace: labs}
+    patch: |-
+      # K3s can start containers before it installs the pod's egress rules.
+      - op: add
+        path: /spec/template/spec/initContainers
+        value:
+          - name: check-nas-isolation
+            image: python:3.13-alpine@sha256:8f4d8ec8d5b2dfa4e337d6d8daf296a1f71203635ba2a1986873e3f617ec8391
+            imagePullPolicy: Never
+            securityContext:
+              runAsUser: 10001
+              runAsGroup: 10001
+              readOnlyRootFilesystem: true
+              allowPrivilegeEscalation: false
+              capabilities: {drop: [ALL]}
+            command: [python, -I, -B, -u, -c]
+            env:
+              - name: NAS_LAN_IP
+                valueFrom:
+                  configMapKeyRef: {name: labs-nas, key: lan-ip}
+            args:
+              - |
+                import ipaddress, os, socket, time
+                host = str(ipaddress.IPv4Address(os.environ['NAS_LAN_IP']))
+                # The host filter alone rejects 5001 and 3260. The proxy ports
+                # must also be unreachable in the Labs network namespace.
+                for attempt in range(5):
+                    for port in (5000, 2283, 5001, 3260):
+                        try:
+                            with socket.create_connection((host, port), timeout=3):
+                                print(f'NAS port {port} reachable; waiting for isolation')
+                        except ConnectionRefusedError:
+                            continue
+                        break
+                    else:
+                        break
+                    time.sleep(1)
+                else:
+                    raise SystemExit(f'NAS port {port} still reachable')
+      - op: add
+        path: /spec/template/spec/nodeSelector/kubernetes.io~1hostname
+        value: cradle
+      - op: add
+        path: /spec/template/spec/affinity/nodeAffinity/requiredDuringSchedulingIgnoredDuringExecution/nodeSelectorTerms/0/matchExpressions/-
+        value: {key: kubernetes.io/hostname, operator: In, values: [cradle]}
+      - op: add
+        path: /spec/template/spec/affinity/nodeAffinity/requiredDuringSchedulingIgnoredDuringExecution/nodeSelectorTerms/0/matchExpressions/-
+        value: {key: node.kubernetes.io/exclude-from-external-load-balancers, operator: DoesNotExist}
+      - op: add
+        path: /spec/template/spec/affinity/nodeAffinity/requiredDuringSchedulingIgnoredDuringExecution/nodeSelectorTerms/-
+        value:
+          matchExpressions:
+            - {key: stoneforge.dev.node-restriction.kubernetes.io/labs-worker, operator: In, values: ["true"]}
+            - {key: kubernetes.io/hostname, operator: In, values: [jitte]}
+            - {key: node-role.kubernetes.io/control-plane, operator: Exists}
+            - {key: node.kubernetes.io/exclude-from-external-load-balancers, operator: DoesNotExist}
+replacements:
+  # Claim the entire LUN, independently of the unused Longhorn base's size.
+  - source: {kind: PersistentVolume, name: labs-synology-iscsi, fieldPath: spec.capacity.storage}
+    targets:
+      - select: {kind: PersistentVolumeClaim, name: labs-data-synology}
+        fieldPaths: [spec.resources.requests.storage]
+  # Eligibility is shared, not ownership. The disk must still have only one initiator.
+  - source:
+      kind: Deployment
+      name: labs
+      fieldPath: spec.template.spec.affinity.nodeAffinity.requiredDuringSchedulingIgnoredDuringExecution
+    targets:
+      - select: {kind: PersistentVolume, name: labs-synology-iscsi}
+        fieldPaths: [spec.nodeAffinity.required]
+        options: {create: true}

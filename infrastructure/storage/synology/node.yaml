@@ -1,0 +1,92 @@
+# Static iSCSI only. Keep outside the active infrastructure bundle until approved.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: synology-csi
+  labels:
+    pod-security.kubernetes.io/enforce: privileged
+---
+apiVersion: storage.k8s.io/v1
+kind: CSIDriver
+metadata:
+  name: csi.san.synology.com
+spec:
+  # v1.4.1 logs in on NodeStageVolume and has no ControllerPublishVolume.
+  attachRequired: false
+  podInfoOnMount: true
+  volumeLifecycleModes: [Persistent]
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: synology-csi-node
+  namespace: synology-csi
+---
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: synology-csi-node
+  namespace: synology-csi
+spec:
+  selector:
+    matchLabels: {app: synology-csi-node}
+  template:
+    metadata:
+      labels: {app: synology-csi-node}
+    spec:
+      # The driver initializes an in-cluster client, but iSCSI needs no RBAC grants.
+      serviceAccountName: synology-csi-node
+      hostNetwork: true
+      nodeSelector:
+        kubernetes.io/os: linux
+        kubernetes.io/arch: amd64
+        stoneforge.dev.node-restriction.kubernetes.io/labs-worker: "true"
+      affinity:
+        nodeAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            nodeSelectorTerms:
+              - matchExpressions:
+                  - {key: kubernetes.io/hostname, operator: In, values: [cradle, jitte]}
+      containers:
+        - name: registrar
+          image: docker.io/longhornio/csi-node-driver-registrar:v2.18.0@sha256:085f63e62fea391734f5668d9cbb20ac8788a8e7faea83ce2c994f0cc1834fce
+          args:
+            - --csi-address=/csi/csi.sock
+            - --kubelet-registration-path=/var/lib/kubelet/plugins/csi.san.synology.com/csi.sock
+          volumeMounts:
+            - {name: socket, mountPath: /csi}
+            - {name: registration, mountPath: /registration}
+        - name: driver
+          image: docker.io/synology/synology-csi:v1.4.1@sha256:b172a5290e68a289acf757e6d5c876647aa6c1cccc1d03ed8f7328f346654954
+          securityContext: {privileged: true, runAsUser: 0}
+          args:
+            - --nodeid=$(NODE_NAME)
+            - --endpoint=unix:///csi/csi.sock
+            - --client-info=/etc/synology/client-info.yml
+            - --chroot-dir=/host
+            - --multipath=false
+          env:
+            - name: NODE_NAME
+              valueFrom: {fieldRef: {fieldPath: spec.nodeName}}
+          volumeMounts:
+            - {name: socket, mountPath: /csi}
+            - {name: client, mountPath: /etc/synology, readOnly: true}
+            - {name: kubelet, mountPath: /var/lib/kubelet, mountPropagation: Bidirectional}
+            - {name: host, mountPath: /host}
+            - {name: devices, mountPath: /dev}
+      volumes:
+        - name: socket
+          hostPath: {path: /var/lib/kubelet/plugins/csi.san.synology.com, type: DirectoryOrCreate}
+        - name: registration
+          hostPath: {path: /var/lib/kubelet/plugins_registry, type: Directory}
+        - name: client
+          secret:
+            secretName: client-info-secret
+            defaultMode: 0400
+            items: [{key: client-info.yml, path: client-info.yml}]
+        - name: kubelet
+          hostPath: {path: /var/lib/kubelet, type: Directory}
+        - name: host
+          hostPath: {path: /, type: Directory}
+        - name: devices
+          hostPath: {path: /dev, type: Directory}
