@@ -53,6 +53,9 @@ spec:
             cpu: 500m
             memory: 512Mi
         volumeMounts:
+        - name: icons
+          mountPath: /app/public/icons
+          readOnly: true
         - name: config
           mountPath: /app/config
         - name: links
@@ -78,6 +81,9 @@ spec:
           subPath: system
           readOnly: true
       volumes:
+      - name: icons
+        configMap:
+          name: homepage-icons
       - name: links
         configMap:
           name: homepage-links

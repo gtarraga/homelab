@@ -1,78 +1,90 @@
 - Everyday:
     - Home Assistant:
+        icon: /icons/ha.png
         href: https://homeassistant.stoneforge.dev/
         description: Rooms and automations
     - Mealie:
+        icon: /icons/mealie.png
         href: https://mealie.stoneforge.dev/
         description: Recipes and groceries
     - Immich:
+        icon: /icons/immich.png
         href: https://immich.stoneforge.dev/
         description: Photos and videos
     - Wishlist:
+        icon: /icons/wishlist.png
         href: https://wishlist.gtarraga.com/
         description: Gift ideas
 - Finance:
     - iTramite:
+        icon: /icons/itramite.png
         href: https://www.itramite.com/
         description: Accounting and invoices
     - FacturaDirecta:
+        icon: /icons/facturadirecta.png
         href: https://3.facturadirecta.com/
         description: Invoicing
     - Ghostfolio:
+        icon: /icons/ghostfolio.png
         href: https://ghostfolio.stoneforge.dev/
         description: Portfolio allocation
     - Wealthfolio:
+        icon: /icons/wealthfolio.png
         href: https://wealthfolio.stoneforge.dev/
         description: Investment tracking
 - Labs:
     - Labs portal:
+        icon: /icons/labs.png
         href: https://labs.stoneforge.dev/
         description: All apps and releases
-    - Pelts:
-        href: https://pelts.labs.stoneforge.dev/
-        description: Deliveries and crafting
-    - Dogear:
-        href: https://dogear.labs.stoneforge.dev/
-        description: Reading progress
-    - Brew Log:
-        href: https://brew-log.labs.stoneforge.dev/
-        description: Coffee counter
 - Library:
     - Calibre:
+        icon: /icons/calibre.png
         href: https://calibre.stoneforge.dev/
         description: Read and manage books
     - Shelfmark:
+        icon: /icons/shelfmark.png
         href: https://shelfmark.stoneforge.dev/
         description: Find books
     - Papers:
+        icon: /icons/papers.png
         href: https://papers.gtarraga.com/
         description: Reading club
     - MTG Meta:
+        icon: /icons/mtg.png
         href: https://mtgmeta.stoneforge.dev/
         description: Magic metagame
 - Infrastructure:
     - UniFi:
+        icon: /icons/unifi.png
         href: https://unifi.stoneforge.dev/
         description: Network and clients
     - AdGuard Home:
+        icon: /icons/adguard.png
         href: https://adguard.stoneforge.dev/
         description: DNS and filtering
     - Synology DSM:
+        icon: /icons/synology.png
         href: https://library.stoneforge.dev/
         description: Storage and backups
     - Tailscale:
+        icon: /icons/tailscale.png
         href: https://login.tailscale.com/admin/machines
         description: Tailnet devices
 - Tools:
     - OpenCode:
+        icon: /icons/opencode.png
         href: https://code.stoneforge.dev/
         description: Coding sessions
     - Bifrost:
+        icon: /icons/bifrost.png
         href: https://bifrost.stoneforge.dev/
         description: Model gateway
     - ESPHome:
+        icon: /icons/esphome.png
         href: https://esphome.stoneforge.dev/
         description: Device firmware
     - Zigbee2MQTT:
+        icon: /icons/zigbee.png
         href: https://zigbee2mqtt.stoneforge.dev/
         description: Zigbee devices

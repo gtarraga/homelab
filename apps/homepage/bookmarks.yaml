@@ -1,19 +1,19 @@
 - Projects:
     - Homelab:
-        - abbr: GH
+        - icon: /icons/github.png
           href: https://github.com/gtarraga/homelab
     - Personal site:
-        - abbr: GT
+        - icon: /icons/personal.png
           href: https://gtarraga.com/
 - Reference:
     - Blood:
-        - abbr: BL
+        - icon: /icons/blood.png
           href: https://blood-lang.org/
     - Kubernetes:
-        - abbr: K8
+        - icon: /icons/kubernetes.png
           href: https://kubernetes.io/docs/home/
     - Traefik:
-        - abbr: TR
+        - icon: /icons/traefik.png
           href: https://doc.traefik.io/traefik/
 - Diagnostics:
     - Private podinfo:

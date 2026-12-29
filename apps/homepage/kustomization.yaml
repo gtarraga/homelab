@@ -17,3 +17,32 @@ configMapGenerator:
       - bookmarks.yaml
       - settings.yaml
       - widgets.yaml
+  - name: homepage-icons
+    namespace: apps
+    files:
+      - icons/adguard.png
+      - icons/bifrost.png
+      - icons/blood.png
+      - icons/calibre.png
+      - icons/esphome.png
+      - icons/facturadirecta.png
+      - icons/ghostfolio.png
+      - icons/github.png
+      - icons/ha.png
+      - icons/immich.png
+      - icons/itramite.png
+      - icons/kubernetes.png
+      - icons/labs.png
+      - icons/mealie.png
+      - icons/mtg.png
+      - icons/opencode.png
+      - icons/papers.png
+      - icons/personal.png
+      - icons/shelfmark.png
+      - icons/synology.png
+      - icons/tailscale.png
+      - icons/traefik.png
+      - icons/unifi.png
+      - icons/wealthfolio.png
+      - icons/wishlist.png
+      - icons/zigbee.png
