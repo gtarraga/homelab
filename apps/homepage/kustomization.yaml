@@ -8,6 +8,8 @@ resources:
 configMapGenerator:
   - name: homepage-links
     namespace: apps
+    literals:
+      - 'docker.yaml={}'
     files:
       - services.yaml
       - bookmarks.yaml
