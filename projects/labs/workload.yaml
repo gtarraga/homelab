@@ -51,7 +51,7 @@ spec:
         seccompProfile: {type: RuntimeDefault}
       containers:
         - name: runtime
-          image: localhost/labs:git-d38f4143a7c4
+          image: localhost/labs:git-73d537636b0e
           imagePullPolicy: Never
           env:
             - {name: LABS_URL, value: 'https://labs.stoneforge.dev'}
