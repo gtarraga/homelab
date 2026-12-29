@@ -5,6 +5,10 @@ metadata:
   namespace: apps
 spec:
   replicas: 1
+  strategy:
+    rollingUpdate:
+      maxSurge: 0
+      maxUnavailable: 1
   selector:
     matchLabels:
       app: homepage
@@ -13,6 +17,7 @@ spec:
       labels:
         app: homepage
     spec:
+      automountServiceAccountToken: false
       securityContext:
         fsGroup: 1000
       containers:
@@ -20,9 +25,20 @@ spec:
         image: ghcr.io/gtarraga/vendor-node-homepage@sha256:4284ebe56bf7cca0778df77b1d3a0c8a17b3b151757df147b83336ec2425745a
         ports:
         - containerPort: 3000
+        # Refresh the image's pre-rendered defaults once before serving the dashboard.
+        startupProbe:
+          httpGet:
+            path: /api/revalidate
+            port: 3000
+            httpHeaders:
+            - name: Host
+              value: home.stoneforge.dev
+          timeoutSeconds: 5
+          periodSeconds: 5
+          failureThreshold: 12
         env:
         - name: HOMEPAGE_ALLOWED_HOSTS
-          value: '*'
+          value: home.stoneforge.dev
         - name: NODE_OPTIONS
           value: --use-openssl-ca
         - name: SSL_CERT_FILE
@@ -39,11 +55,29 @@ spec:
         volumeMounts:
         - name: config
           mountPath: /app/config
+        - name: links
+          mountPath: /app/config/services.yaml
+          subPath: services.yaml
+        - name: links
+          mountPath: /app/config/bookmarks.yaml
+          subPath: bookmarks.yaml
+        - name: links
+          mountPath: /app/config/settings.yaml
+          subPath: settings.yaml
+        - name: links
+          mountPath: /app/config/widgets.yaml
+          subPath: widgets.yaml
+        - name: links
+          mountPath: /app/config/custom.css
+          subPath: custom.css
         - name: node-patched-trust
           mountPath: /etc/ssl/certs
           subPath: system
           readOnly: true
       volumes:
+      - name: links
+        configMap:
+          name: homepage-links
       - name: config
         persistentVolumeClaim:
           claimName: homepage-config

@@ -1,0 +1,15 @@
+title: Stoneforge
+startUrl: https://home.stoneforge.dev/
+target: _self
+theme: dark
+color: slate
+hideVersion: true
+disableUpdateCheck: true
+headerStyle: clean
+layout:
+  Everyday: {style: row, columns: 4}
+  Finance: {style: row, columns: 4}
+  Labs: {style: row, columns: 4}
+  Library: {style: row, columns: 4}
+  Infrastructure: {style: row, columns: 4}
+  Tools: {style: row, columns: 4}

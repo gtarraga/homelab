@@ -1,0 +1,78 @@
+- Everyday:
+    - Home Assistant:
+        href: https://homeassistant.stoneforge.dev/
+        description: Rooms and automations
+    - Mealie:
+        href: https://mealie.stoneforge.dev/
+        description: Recipes and groceries
+    - Immich:
+        href: https://immich.stoneforge.dev/
+        description: Photos and videos
+    - Wishlist:
+        href: https://wishlist.gtarraga.com/
+        description: Gift ideas
+- Finance:
+    - iTramite:
+        href: https://www.itramite.com/
+        description: Accounting and invoices
+    - FacturaDirecta:
+        href: https://3.facturadirecta.com/
+        description: Invoicing
+    - Ghostfolio:
+        href: https://ghostfolio.stoneforge.dev/
+        description: Portfolio allocation
+    - Wealthfolio:
+        href: https://wealthfolio.stoneforge.dev/
+        description: Investment tracking
+- Labs:
+    - Labs portal:
+        href: https://labs.stoneforge.dev/
+        description: All apps and releases
+    - Pelts:
+        href: https://pelts.labs.stoneforge.dev/
+        description: Deliveries and crafting
+    - Dogear:
+        href: https://dogear.labs.stoneforge.dev/
+        description: Reading progress
+    - Brew Log:
+        href: https://brew-log.labs.stoneforge.dev/
+        description: Coffee counter
+- Library:
+    - Calibre:
+        href: https://calibre.stoneforge.dev/
+        description: Read and manage books
+    - Shelfmark:
+        href: https://shelfmark.stoneforge.dev/
+        description: Find books
+    - Papers:
+        href: https://papers.gtarraga.com/
+        description: Reading club
+    - MTG Meta:
+        href: https://mtgmeta.stoneforge.dev/
+        description: Magic metagame
+- Infrastructure:
+    - UniFi:
+        href: https://unifi.stoneforge.dev/
+        description: Network and clients
+    - AdGuard Home:
+        href: https://adguard.stoneforge.dev/
+        description: DNS and filtering
+    - Synology DSM:
+        href: https://library.stoneforge.dev/
+        description: Storage and backups
+    - Tailscale:
+        href: https://login.tailscale.com/admin/machines
+        description: Tailnet devices
+- Tools:
+    - OpenCode:
+        href: https://code.stoneforge.dev/
+        description: Coding sessions
+    - Bifrost:
+        href: https://bifrost.stoneforge.dev/
+        description: Model gateway
+    - ESPHome:
+        href: https://esphome.stoneforge.dev/
+        description: Device firmware
+    - Zigbee2MQTT:
+        href: https://zigbee2mqtt.stoneforge.dev/
+        description: Zigbee devices

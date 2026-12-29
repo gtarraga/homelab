@@ -1,0 +1,18 @@
+#page_container {
+  background: radial-gradient(ellipse at top left, #293447, transparent 65%), #10161f;
+}
+
+#page_container .service-group-name, #bookmarks h2 {
+  color: #f5bc79;
+  font-weight: 600;
+}
+
+.service-card, .bookmark-card {
+  border: 1px solid #ffffff14;
+  background: #ffffff09;
+  box-shadow: none;
+}
+
+.service-card:hover, .bookmark-card:hover {
+  border-color: #f5bc79;
+}

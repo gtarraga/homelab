@@ -5,3 +5,12 @@ resources:
   - deployment.yaml
   - service.yaml
   - ingress.yaml
+configMapGenerator:
+  - name: homepage-links
+    namespace: apps
+    files:
+      - services.yaml
+      - bookmarks.yaml
+      - settings.yaml
+      - widgets.yaml
+      - custom.css

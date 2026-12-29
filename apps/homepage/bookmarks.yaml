@@ -1,0 +1,24 @@
+- Projects:
+    - Homelab:
+        - abbr: GH
+          href: https://github.com/gtarraga/homelab
+    - Personal site:
+        - abbr: GT
+          href: https://gtarraga.com/
+- Reference:
+    - Blood:
+        - abbr: BL
+          href: https://blood-lang.org/
+    - Kubernetes:
+        - abbr: K8
+          href: https://kubernetes.io/docs/home/
+    - Traefik:
+        - abbr: TR
+          href: https://doc.traefik.io/traefik/
+- Diagnostics:
+    - Private podinfo:
+        - abbr: IN
+          href: https://private.stoneforge.dev/
+    - Public podinfo:
+        - abbr: OUT
+          href: https://public.stoneforge.dev/
