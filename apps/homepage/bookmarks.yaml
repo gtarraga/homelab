@@ -1,19 +1,19 @@
 - Projects:
     - Homelab:
-        - icon: /icons/github.png
+        - icon: /icons/github.webp
           href: https://github.com/gtarraga/homelab
     - Personal site:
-        - icon: /icons/personal.png
+        - icon: /icons/personal.webp
           href: https://gtarraga.com/
 - Reference:
     - Blood:
-        - icon: /icons/blood.png
+        - icon: /icons/blood.webp
           href: https://blood-lang.org/
     - Kubernetes:
-        - icon: /icons/kubernetes.png
+        - icon: /icons/kubernetes.webp
           href: https://kubernetes.io/docs/home/
     - Traefik:
-        - icon: /icons/traefik.png
+        - icon: /icons/traefik.webp
           href: https://doc.traefik.io/traefik/
 - Diagnostics:
     - Private podinfo:
