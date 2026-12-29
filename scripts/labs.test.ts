@@ -63,7 +63,7 @@ test("Labs starts without a controller and waits for cradle across lost heartbea
   }])
 })
 
-test("only the two Minis support a manual move without replacing the disk or private IP", async () => {
+test("only the two Minis support a manual move without replacing the disk", async () => {
   const primary = { key: "kubernetes.io/hostname", operator: "In", values: ["cradle"] }
   const announcer = { key: "node.kubernetes.io/exclude-from-external-load-balancers", operator: "DoesNotExist" }
   const minis = [
@@ -77,42 +77,30 @@ test("only the two Minis support a manual move without replacing the disk or pri
   ]
   const topology = await $`jq -s 'INDEX(.[]; .kind) as $r | {
     pod: $r.Deployment.spec.template.spec.affinity.nodeAffinity.requiredDuringSchedulingIgnoredDuringExecution.nodeSelectorTerms,
-    disk: $r.PersistentVolume.spec.nodeAffinity.required.nodeSelectorTerms,
-    pool: $r.Service.metadata.annotations["metallb.io/address-pool"], ip: $r.Service.metadata.annotations["metallb.io/loadBalancerIPs"]
+    disk: $r.PersistentVolume.spec.nodeAffinity.required.nodeSelectorTerms
   }' < ${resources.stdout}`.json()
-  expect(topology).toEqual({
-    pod: minis, disk: minis, pool: "labs-private", ip: "192.168.1.69",
-  })
-  const metallb = join(root, "infrastructure/networking/metallb")
-  const active = await $`KUBECONFIG=/dev/null kubectl kustomize ${metallb}/config | yq -o=json '.' - | jq -s '.'`.json()
-  expect(active).toContainEqual(expect.objectContaining({
-    kind: "IPAddressPool", metadata: expect.objectContaining({ name: "home-lan" }),
-    spec: { addresses: ["192.168.1.50-192.168.1.53", "192.168.1.56-192.168.1.68"] },
-  }))
-  const candidate = await $`KUBECONFIG=/dev/null kubectl kustomize ${metallb}/labs | yq -o=json '.' - | jq -s '{
-    other: map(select(.metadata.name != "labs-private")),
-    labs: map(select(.metadata.name == "labs-private") | {kind, namespace: .metadata.namespace, spec})
-  }'`.json()
-  expect(candidate).toEqual({other: active, labs: [
-    {kind: "IPAddressPool", namespace: "metallb-system", spec: {
-      addresses: ["192.168.1.69/32"], autoAssign: false, serviceAllocation: {namespaces: ["labs"]},
-    }},
-    {kind: "L2Advertisement", namespace: "metallb-system", spec: {ipAddressPools: ["labs-private"], nodeSelectors: minis}},
-  ]})
+  expect(topology).toEqual({ pod: minis, disk: minis })
 })
 
 test("manifests restrict ingress to private HTTPS and deny all egress", async () => {
+  const route = await $`yq -o=json 'select(.kind == "IngressRouteTCP") | .spec' - < ${bundle.stdout}`.json()
+  expect(route).toEqual({
+    entryPoints: ["websecure"], tls: { passthrough: true },
+    routes: [{ match: 'HostSNI(`labs.stoneforge.dev`) || HostSNIRegexp(`^[a-z0-9-]+\\.labs\\.stoneforge\\.dev$`)',
+      middlewares: [{ name: "private-clients" }], services: [{ name: "labs", port: 443 }] }],
+  })
   await $`jq -es '
     def of($kind): map(select(.kind == $kind));
-    (of("Service")[0].spec.loadBalancerSourceRanges) as $ranges |
-    ($ranges == ["192.168.1.0/24", "100.64.0.0/10"]) and (of("Service") | length == 1) and
-    (of("Service")[0].spec | .type == "LoadBalancer" and .allocateLoadBalancerNodePorts == false and .externalTrafficPolicy == "Local" and
+    (of("MiddlewareTCP") | map([.metadata.name,.spec.ipAllowList.sourceRange]) == [["private-clients",["192.168.1.0/24","100.64.0.0/10"]]]) and
+    (of("Service") | length == 1) and
+    (of("Service")[0].spec | .type == "ClusterIP" and .externalIPs == null and .clusterIP == null and
       .ports == [{name:"https",port:443,protocol:"TCP",targetPort:"https"}]) and
-    (all(.[]; (.kind | test("Ingress|Route|^Secret$") | not) and
+    (all(.[]; (.kind == "IngressRouteTCP" or (.kind | test("Ingress|Route|^Secret$") | not)) and
       (.metadata.annotations["external-dns.public/enabled"] == null))) and
     (of("NetworkPolicy") | any(.[]; .spec.podSelector == {} and .spec.policyTypes == ["Ingress", "Egress"]) and
       all(.[]; (.spec.egress // []) == []) and
-      [.[] | .spec.ingress[]?] == [{from: ($ranges | map({ipBlock:{cidr:.}})), ports:[{port:8443,protocol:"TCP"}]}]) and
+      [.[] | .spec.ingress[]?] == [{from: [{namespaceSelector:{matchLabels:{"kubernetes.io/metadata.name":"kube-system"}},
+        podSelector:{matchLabels:{"app.kubernetes.io/name":"traefik","app.kubernetes.io/instance":"traefik-kube-system"}}}], ports:[{port:8443,protocol:"TCP"}]}]) and
     (of("Deployment")[0].spec.template.spec | (.hostNetwork != true) and .automountServiceAccountToken == false and
       all(.containers[]; .imagePullPolicy == "Never" and .securityContext.readOnlyRootFilesystem == true) and
       all(.volumes[]; has("configMap") or has("secret") or has("emptyDir") or .persistentVolumeClaim.claimName == "labs-data-synology"))
@@ -298,45 +286,3 @@ test("the rendered edge verifies TLS and preserves app, MCP, Files upload and vi
     await nginx.exited
   }
 }, 15000)
-
-test("staging DNS is additive, encrypted and repeatable without any homelab keys", async () => {
-  using scratch = mkdtempDisposableSync(join(tmpdir(), "labs-dns-"))
-  const dir = scratch.path
-  const adguard = join(dir, "infrastructure/networking/adguard")
-  mkdirSync(adguard, { recursive: true })
-  await $`mkdir ${dir}/scripts ${dir}/projects && cp ${root}/scripts/stage-labs-dns.sh ${dir}/scripts/ && cp -R ${project} ${dir}/projects/`.quiet()
-  const age = join(dir, "age.key")
-  await $`age-keygen -o ${age}`.quiet()
-  const recipient = (await $`age-keygen -y ${age}`.text()).trim()
-  await Bun.write(join(dir, ".sops.yaml"), `creation_rules:\n  - age: ${recipient}\n    encrypted_regex: '^stringData$'\n`)
-  const secret = join(adguard, "adguard-config.sops.yaml")
-  const deployment = join(adguard, "deployment.yaml")
-  const existing = { domain: "other.invalid", answer: "192.0.2.1", enabled: true }
-  const config = { filtering: { rewrites_enabled: true, rewrites: [existing] } }
-  const seed = Bun.YAML.stringify({ stringData: { "AdGuardHome.yaml": Bun.YAML.stringify(config) } })
-  await $`sops encrypt --filename-override seed.yaml --output ${secret} < ${Buffer.from(seed)}`.cwd(dir).quiet()
-  await Bun.write(deployment, `adguard-config-sha256: ${"0".repeat(64)}\n`)
-  const stage = () => $`SOPS_AGE_KEY_FILE=${age} ${dir}/scripts/stage-labs-dns.sh`.cwd(dir).quiet()
-  const original = await Bun.file(secret).text()
-  expect((await stage().nothrow()).exitCode).not.toBe(0)
-  expect(await Bun.file(secret).text()).toBe(original)
-  const digest = (text: string) => new Bun.CryptoHasher("sha256").update(text).digest("hex")
-  await Bun.write(deployment, `adguard-config-sha256: ${digest(original)}\n`)
-  await stage()
-  const ciphertext = await Bun.file(secret).text()
-  expect(ciphertext).not.toContain(domain)
-  expect(await Bun.file(deployment).text()).toContain(digest(ciphertext))
-  const value = await $`SOPS_AGE_KEY_FILE=${age} sops decrypt --extract '["stringData"]["AdGuardHome.yaml"]' ${secret}`.text()
-  const address = await field('select(.kind == "Service") | .metadata.annotations."metallb.io/loadBalancerIPs"')
-  expect(Bun.YAML.parse(value)).toEqual({ filtering: { rewrites_enabled: true, rewrites: [
-    { domain, answer: address, enabled: true }, { domain: `*.${domain}`, answer: address, enabled: true }, existing,
-  ] } })
-  await stage()
-  expect(await Bun.file(secret).text()).toBe(ciphertext)
-  const network = join(dir, "projects/labs/network.yaml")
-  await Bun.write(network, (await Bun.file(network).text()).replace(address, "192.168.1.68"))
-  const conflict = await stage().nothrow()
-  expect(conflict.exitCode).not.toBe(0)
-  expect(conflict.stderr.toString()).toContain("Conflicting Labs DNS rewrites")
-  expect(await Bun.file(secret).text()).toBe(ciphertext)
-})

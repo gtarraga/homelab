@@ -2,19 +2,32 @@ apiVersion: v1
 kind: Service
 metadata:
   name: labs
-  annotations:
-    metallb.io/address-pool: labs-private
-    metallb.io/loadBalancerIPs: 192.168.1.69
 spec:
-  type: LoadBalancer
-  allocateLoadBalancerNodePorts: false
-  externalTrafficPolicy: Local
-  loadBalancerSourceRanges:
-    - 192.168.1.0/24
-    - 100.64.0.0/10
+  type: ClusterIP
   selector: {app: labs}
   ports:
     - {name: https, port: 443, targetPort: https, protocol: TCP}
+---
+apiVersion: traefik.io/v1alpha1
+kind: MiddlewareTCP
+metadata:
+  name: private-clients
+spec:
+  ipAllowList:
+    sourceRange: [192.168.1.0/24, 100.64.0.0/10]
+---
+apiVersion: traefik.io/v1alpha1
+kind: IngressRouteTCP
+metadata:
+  name: labs
+spec:
+  # The Cloudflare tunnel uses HTTP on web. Only accept direct TLS here.
+  entryPoints: [websecure]
+  tls: {passthrough: true}
+  routes:
+    - match: 'HostSNI(`labs.stoneforge.dev`) || HostSNIRegexp(`^[a-z0-9-]+\.labs\.stoneforge\.dev$`)'
+      middlewares: [{name: private-clients}]
+      services: [{name: labs, port: 443}]
 ---
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
@@ -35,6 +48,8 @@ spec:
   policyTypes: [Ingress]
   ingress:
     - from:
-        - ipBlock: {cidr: 192.168.1.0/24}
-        - ipBlock: {cidr: 100.64.0.0/10}
+        - namespaceSelector:
+            matchLabels: {kubernetes.io/metadata.name: kube-system}
+          podSelector:
+            matchLabels: {app.kubernetes.io/name: traefik, app.kubernetes.io/instance: traefik-kube-system}
       ports: [{protocol: TCP, port: 8443}]

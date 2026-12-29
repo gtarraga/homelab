@@ -4,7 +4,7 @@
 
 **Labs runs on `cradle`. Moving it to `jitte` is manual.** Kubernetes can restart the runtime on the same Mini without a recovery controller. When restoring a cluster, suspend Labs before reconciliation until storage and images are ready. Changing AdGuard rolls the resolver for the whole homelab, so keep that cutover separate.
 
-One Service, certificate and pair of private DNS rewrites cover `https://labs.stoneforge.dev/` and `https://<id>.labs.stoneforge.dev/`. `labs deploy ./my-app` updates the running platform. Adding or rolling back an app needs no cluster, image, certificate or DNS change.
+One private gateway route and certificate cover `https://labs.stoneforge.dev/` and `https://<id>.labs.stoneforge.dev/`. `labs deploy ./my-app` updates the running platform. Adding or rolling back an app needs no cluster, image, certificate or DNS change.
 
 ## Check without a cluster
 
@@ -12,12 +12,10 @@ From the homelab root, as a regular user:
 
 ```sh
 KUBECONFIG=/dev/null kubectl kustomize projects/labs-synology-iscsi
-KUBECONFIG=/dev/null kubectl kustomize infrastructure/networking/metallb/labs
 KUBECONFIG=/dev/null bun --no-env-file test scripts/labs.test.ts
-shellcheck scripts/stage-labs-dns.sh
 ```
 
-Use Bun 1.4, `kubectl`, Mike Farah `yq` v4, `jq`, Nginx with HTTP SSL (tested on 1.30.8), OpenSSL 3, curl, `age-keygen`, SOPS with `set --value-stdin`, `shasum` and Perl. The tests check the selected NAS claim, the unselected Longhorn base, Flux activation and the issuer reference. They run the selected Nginx config on loopback with a disposable certificate chain and HTTP peer, including 8 MiB uploads and video ranges. The probe must reject both an incomplete chain and an untrusted root. DNS tests use a fresh age key and a synthetic AdGuard Secret. No test needs NAS access or a Cloudflare token, requests a public certificate or changes this checkout's DNS seed.
+Use Bun 1.4, `kubectl`, Mike Farah `yq` v4, `jq`, Nginx with HTTP SSL (tested on 1.30.8), OpenSSL 3 and curl. Tests check storage, routing, isolation and the issuer reference. They run Nginx on loopback with a disposable certificate chain and HTTP peer, including 8 MiB uploads and video ranges. The probe must reject both an incomplete chain and an untrusted root.
 
 Preview the selected Flux build with CLI 2.8. A dry run skips `substituteFrom` lookups, so substitute a **dummy** ID locally. Never apply this output.
 
@@ -31,13 +29,11 @@ The separate Labs checkout builds the Blood core and CLI. Run its `bun run proof
 
 ## Private edge and trust
 
-The [Service](network.yaml) requests **192.168.1.69** from `labs-private`. The [MetalLB overlay](../../infrastructure/networking/metallb/labs/kustomization.yaml) reserves that address for explicit requests from the Labs namespace. The shared `home-lan` pool ends at `.68`. Keep both ranges outside DHCP.
+AdGuard's existing `stoneforge.dev` wildcard sends LAN clients to the shared Traefik address and tailnet clients to `jitte` on Tailscale. The [TCP route](network.yaml) selects the Labs hostnames during the TLS handshake. Traefik watches Kubernetes endpoints behind the ClusterIP Service. Moving a pod or recreating that Service requires no DNS update or dedicated MetalLB address. If the shared gateway itself moves, update the wildcard answers.
 
-With `externalTrafficPolicy: Local`, the eligible worker with the ready endpoint advertises the address and preserves the client source. Only LAN (`192.168.1.0/24`) and privately routed Tailscale (`100.64.0.0/10`) traffic may reach TCP 443. Remote clients need both split DNS through AdGuard and a private route to the Service address. A source range does not identify a user.
+The TCP middleware permits LAN (`192.168.1.0/24`) and Tailscale (`100.64.0.0/10`) sources. NetworkPolicy admits only the Traefik pods from `kube-system`. The gateway passes encrypted bytes to Nginx without holding the Labs key. Nginx sees the gateway address, so never use that address to authenticate a user.
 
-`allocateLoadBalancerNodePorts: false` disables application NodePorts. Kubernetes [still allocates a separate health-check port](https://github.com/kubernetes/kubernetes/blob/v1.33.9/pkg/registry/core/service/storage/alloc.go#L493-L508) for a local LoadBalancer. Check `spec.healthCheckNodePort` and keep it blocked from untrusted networks on every node. It reports endpoint availability and does not serve Labs.
-
-Keep the service off the public internet. Do not create public A, AAAA or CNAME records for Labs, enable proxying, add port forwarding, or route Labs through Cloudflare Tunnel, Traefik or ExternalDNS. The [existing wildcard tunnel](../../terraform/modules/cloudflare/main.tf) reaches Traefik. Labs has no ingress there.
+Keep the service off the public internet. The [existing wildcard tunnel](../../terraform/modules/cloudflare/main.tf) reaches Traefik's HTTP port 80. Labs uses only `websecure` with TLS passthrough. Never add an HTTP route, public DNS record, ExternalDNS annotation, tunnel or port forward for Labs. Verify the tunnel still targets HTTP before changing the gateway.
 
 [Nginx](nginx.conf) checks SNI against the requested Host, terminates TLS on 8443, and forwards the original Host, Origin and credentials to Bun on `127.0.0.1:8080` in the same pod. Only this loopback hop uses plain HTTP. The runtime authenticates requests before Blood dispatches an app. Only the base host's `/healthz` needs no credentials.
 
@@ -57,7 +53,7 @@ The `labs-tls` Secret supplies Nginx with `tls.key` and `tls.crt` (leaf and inte
 
 The [Synology overlay](../labs-synology-iscsi/kustomization.yaml) binds `labs/labs-data-synology` to the retained `labs-synology-iscsi` volume. The PV and PVC name each other and both set `storageClassName: ""`. A missing LUN cannot trigger dynamic provisioning or a fallback to node storage.
 
-The single `Recreate` replica has a required hostname selector. The disk and private IP support either `cradle` without control-plane, master or etcd roles, or `jitte` with the control-plane role. Both require `stoneforge.dev.node-restriction.kubernetes.io/labs-worker=true`. Only the selected Mini gets NAS access. The unselected Longhorn base remains worker-only.
+The single `Recreate` replica has a required hostname selector. The disk supports either `cradle` without control-plane, master or etcd roles, or `jitte` with the control-plane role. Both require `stoneforge.dev.node-restriction.kubernetes.io/labs-worker=true`. Only the selected Mini gets NAS access. The unselected Longhorn base remains worker-only.
 
 Before labelling either Mini, verify its node UID, hostname, roles, taints, Linux amd64 architecture, spare CPU and memory, and [NodeRestriction enforcement](https://kubernetes.io/docs/concepts/scheduling-eviction/assign-pod-node/#node-isolation-restriction). Confirm that both speakers can announce on the LAN. A node with `node.kubernetes.io/exclude-from-external-load-balancers` cannot host this service. Do not bypass [MetalLB's exclusion](https://metallb.io/troubleshooting/) or tolerate control-plane taints globally. Stop if either Mini fails these checks.
 
@@ -110,13 +106,13 @@ The [Longhorn base](workload.yaml) is a separate 10 GiB recovery option only. It
 
 ## Activation requires approval
 
-1. Complete the NAS and recovery checks above. Confirm the address is free in MetalLB, DHCP and the LAN. Check the route from the actual remote Executor host, including split DNS. Verify firewall and CNI enforcement from LAN, VPN, pod and untrusted networks. Confirm no public wildcard, tunnel or catch-all route serves Labs. Test direct pod access too, including through any VPN subnet routes.
+1. Complete the NAS and recovery checks above. Check the route from the actual remote Executor host, including split DNS. Verify firewall and CNI enforcement from LAN, VPN, pod and untrusted networks. Confirm no public wildcard, tunnel or catch-all route serves Labs. Test direct pod access too, including through any VPN subnet routes.
 2. In the reviewed Labs checkout, run `rev=$(git rev-parse HEAD)` then `git archive "$rev" | docker build --platform linux/amd64 --label org.opencontainers.image.revision="$rev" -t "localhost/labs:git-${rev:0:12}" -` using Bash on an amd64 builder. Match the tag in `workload.yaml`. Preload it, the exact Nginx digest from `workload.yaml` and the Python init image from the Synology overlay into **each eligible worker**. Verify matching K3s image IDs with `k3s crictl images --digests`. All three use `Never`; no registry is required at startup. Retain the previous image for rollback.
-3. When upgrading from the old pool ending at `.69`, reconcile the shorter `home-lan` range first. Verify `.69` is free before switching `metallb-config` to `./infrastructure/networking/metallb/labs`. MetalLB validates against live pools even on dry runs. Confirm both workers have speakers on the LAN and no existing service changes IP or announcer.
+3. Verify Traefik watches TCP routes and that the gateway pod labels match the NetworkPolicy. Check both private DNS answers before routing traffic.
 4. Confirm the cluster, public issuance approval and DNS-01 prerequisites above. Enable only the Labs Flux entry, updating its suspension tests in the same review. Wait for `kubectl -n labs wait --for=condition=Ready certificate/labs --timeout=5m`. Issuer readiness alone does not prove the token works. Inspect `kubectl -n labs get certificaterequests,orders.acme.cert-manager.io,challenges.acme.cert-manager.io` if issuance stalls. During validation, check `dig @1.1.1.1 TXT _acme-challenge.labs.stoneforge.dev` and the second resolver, then confirm cleanup. Leave private records alone if propagation is slow.
 5. Check `kubectl -n labs get externalsecret,pvc,deploy,pod,svc -o wide` and `kubectl get pv labs-synology-iscsi`. Verify `labs-data-synology` is bound to that PV. Trace `/data` back to the expected ext4 device and sole DSM session on the granted worker. Verify ownership, modes, pod readiness and the Service IP. A bound claim alone does not prove the correct disk is mounted.
-6. Before switching AdGuard, run `curl -q --noproxy '*' --resolve labs.stoneforge.dev:443:192.168.1.69 https://labs.stoneforge.dev/healthz` with normal system trust. Expect `ok`. Repeat without credentials for `/mcp`, `/api/files` and `https://notes.labs.stoneforge.dev/` using the matching `--resolve` hostname. Each must pass TLS verification and return 401. Verify disallowed sources cannot reach Labs and pod egress cannot reach a test destination on the NAS network.
-7. Only after DNS approval, run `scripts/stage-labs-dns.sh` with local SOPS access. Review the encrypted AdGuard config and its rollout checksum as a separate change. The script derives both names and the address from the certificate and Service and applies nothing. After reconciliation, check the base and an app on LAN and Tailscale: both must resolve only to the private address. Check unrelated records still work. From outside the VPN and LAN, verify public DNS returns no address or alias for either name, including via a parent wildcard, and no public route reaches Labs. Stop before sending credentials if any check fails.
+6. On LAN and Tailscale run `curl -q --noproxy '*' https://labs.stoneforge.dev/healthz` with normal system trust. Expect `ok`. Repeat without credentials for `/mcp`, `/api/files` and `https://notes.labs.stoneforge.dev/`. Each must pass TLS verification and return 401. Verify disallowed sources cannot reach Labs and pod egress cannot reach the NAS.
+7. Check unrelated records still work. Verify public DNS returns no address or alias for either name and the HTTP tunnel entry point cannot serve Labs. Stop before sending credentials if any check fails.
 8. With approved test data, upload an 8 MiB file, a video and an HTML slideshow. Verify a second authenticated client can find and fetch the same bytes after a controlled restart. Seek through the video and check `Range: bytes=0-31` on `/api/files/{id}/view` returns 206 with the first 32 bytes and correct `Content-Range`. Expect 416 past the end. Confirm the slideshow's `Content-Security-Policy` starts with `sandbox;` and no scripts run.
 
 cert-manager rotates the leaf key and renews automatically with 33% of the issued lifetime remaining. Monitor `kubectl -n labs get certificate labs -o custom-columns=RENEW:.status.renewalTime,EXPIRES:.status.notAfter`. After renewal, confirm the served serial changes, both names remain trusted and the pod stays ready. Investigate a missed renewal before expiry; never bypass verification or delete `labs-tls` to force issuance.
@@ -129,4 +125,4 @@ External Secrets generates `labs-auth` key `token` locally once. Treat it as a f
 
 Generate the private Executor app with `bun mcp/executor-files.ts` in the Labs checkout using just `LABS_URL`. Install on a self-hosted Executor with private reachability, then connect through its credential form. Check both apps with `list_apps`, `app_status` and `app_versions`, and shared files with `files_search`, `files_read` and `files_fetch`. Verify approval before `sleep_app`, `wake_app`, `rollback_app`, `files_upload`, `files_update` or `files_delete`. Do not expose the edge to a hosted runner to make these checks pass.
 
-Roll back an app with `labs rollback <id>`; its data stays with the ID. For a platform regression, restore the prior image reference through Flux. To withdraw Labs, revert only the two private DNS rewrites and their checksum, then reconcile zero replicas while retaining the IP and data. **Suspending Flux alone stops neither the running workload nor cert-manager renewals.** Keep the namespace, issuer, credentials and PVC intact.
+Roll back an app with `labs rollback <id>`; its data stays with the ID. For a platform regression, restore the prior image reference through Flux. To withdraw Labs, remove its TCP route and reconcile zero replicas. Leave the shared DNS rules alone. **Suspending Flux alone stops neither the running workload nor cert-manager renewals.** Keep the namespace, issuer, credentials and PVC intact.
