@@ -1,16 +1,5 @@
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
-# Offline candidate only. The active metallb-config still uses ../config.
 resources:
   - ../config
   - private.yaml
-patches:
-  # Carve out the candidate /32 without moving any other service's announcer.
-  - target: {kind: IPAddressPool, name: home-lan, namespace: metallb-system}
-    patch: |-
-      - op: test
-        path: /spec/addresses/1
-        value: 192.168.1.56-192.168.1.69
-      - op: replace
-        path: /spec/addresses/1
-        value: 192.168.1.56-192.168.1.68
