@@ -52,15 +52,13 @@
       "enabled": false
     },
     {
-      "description": "Ignore tagless eMudhra postRenderer controller digests and discontinued MinIO Quay images (Helm chart PRs remain enabled)",
+      "description": "Ignore tagless eMudhra postRenderer controller digests (Helm chart PRs remain enabled)",
       "matchDatasources": ["docker"],
       "matchPackageNames": [
         "quay.io/jetstack/cert-manager-controller",
         "registry.k8s.io/external-dns/external-dns",
         "ghcr.io/external-secrets/external-secrets",
-        "docker.io/rancher/mirrored-library-traefik",
-        "quay.io/minio/minio",
-        "quay.io/minio/mc"
+        "docker.io/rancher/mirrored-library-traefik"
       ],
       "enabled": false
     },
