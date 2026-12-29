@@ -10,9 +10,10 @@ configMapGenerator:
     namespace: apps
     literals:
       - 'docker.yaml={}'
+      # Mask the old theme on the persistent volume.
+      - 'custom.css='
     files:
       - services.yaml
       - bookmarks.yaml
       - settings.yaml
       - widgets.yaml
-      - custom.css
