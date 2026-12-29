@@ -25,6 +25,7 @@ configMapGenerator:
       - icons/blood.webp
       - icons/calibre.webp
       - icons/esphome.webp
+      - icons/executor.webp
       - icons/facturadirecta.webp
       - icons/ghostfolio.webp
       - icons/github.webp

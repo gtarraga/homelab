@@ -72,6 +72,10 @@
         href: https://login.tailscale.com/admin/machines
         description: Tailnet devices
 - Tools:
+    - Executor:
+        icon: /icons/executor.webp
+        href: https://app.executor.sh/
+        description: Apps and connections
     - OpenCode:
         icon: /icons/opencode.webp
         href: https://code.stoneforge.dev/
