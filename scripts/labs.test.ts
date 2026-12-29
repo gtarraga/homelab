@@ -94,7 +94,11 @@ test("manifests restrict ingress to private HTTPS and deny all egress", async ()
     (of("Service") | length == 1) and
     (of("Service")[0].spec | .type == "ClusterIP" and .externalIPs == null and .clusterIP == null and
       .ports == [{name:"https",port:443,protocol:"TCP",targetPort:"https"}]) and
-    (all(.[]; (.kind == "IngressRouteTCP" or (.kind | test("Ingress|Route|^Secret$") | not)) and
+    (of("IngressRoute") | map(.spec) == [{entryPoints:["websecure"],tls:{},routes:[{
+      kind:"Rule",match:$retryRule,middlewares:[{name:"misdirected"}],services:[{kind:"TraefikService",name:"noop@internal"}]
+    }]}]) and
+    (of("Middleware") | map([.metadata.name,.spec]) == [["misdirected",{ipAllowList:{sourceRange:["0.0.0.0/32"],rejectStatusCode:421}}]]) and
+    (all(.[]; (.kind == "IngressRouteTCP" or .kind == "IngressRoute" or (.kind | test("Ingress|Route|^Secret$") | not)) and
       (.metadata.annotations["external-dns.public/enabled"] == null))) and
     (of("NetworkPolicy") | any(.[]; .spec.podSelector == {} and .spec.policyTypes == ["Ingress", "Egress"]) and
       all(.[]; (.spec.egress // []) == []) and
@@ -103,7 +107,7 @@ test("manifests restrict ingress to private HTTPS and deny all egress", async ()
     (of("Deployment")[0].spec.template.spec | (.hostNetwork != true) and .automountServiceAccountToken == false and
       all(.containers[]; .imagePullPolicy == "Never" and .securityContext.readOnlyRootFilesystem == true) and
       all(.volumes[]; has("configMap") or has("secret") or has("emptyDir") or .persistentVolumeClaim.claimName == "labs-data-synology"))
-  ' < ${resources.stdout}`.quiet()
+  ' --arg retryRule ${'HostRegexp(`^labs\\.stoneforge\\.dev$`)'} < ${resources.stdout}`.quiet()
 })
 
 test("Labs requests only the base and wildcard names from the existing cluster issuer", async () => {

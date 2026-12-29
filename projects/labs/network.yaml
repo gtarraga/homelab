@@ -29,6 +29,31 @@ spec:
       middlewares: [{name: private-clients}]
       services: [{name: labs, port: 443}]
 ---
+# A browser can reuse another site's wildcard TLS connection for Labs.
+# Reject that request so it retries with Labs SNI. Never forward it to Labs.
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: misdirected
+spec:
+  ipAllowList:
+    sourceRange: [0.0.0.0/32] # No established connection has this source.
+    rejectStatusCode: 421
+---
+apiVersion: traefik.io/v1alpha1
+kind: IngressRoute
+metadata:
+  name: misdirected
+spec:
+  entryPoints: [websecure]
+  tls: {}
+  routes:
+    # Host() would register a TLS router ahead of TCP passthrough.
+    - match: 'HostRegexp(`^labs\.stoneforge\.dev$`)'
+      kind: Rule
+      middlewares: [{name: misdirected}]
+      services: [{kind: TraefikService, name: noop@internal}]
+---
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:

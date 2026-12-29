@@ -56,7 +56,9 @@ AdGuard's existing `stoneforge.dev` wildcard sends LAN clients to the shared Tra
 
 The TCP middleware permits LAN (`192.168.1.0/24`) and Tailscale (`100.64.0.0/10`) sources. NetworkPolicy admits only the Traefik pods from `kube-system`. The gateway passes encrypted bytes to Nginx without holding the Labs key. Nginx sees the gateway address, so never use that address to authenticate a user.
 
-Keep the service off the public internet. The [existing wildcard tunnel](../../terraform/modules/cloudflare/main.tf) reaches Traefik's HTTP port 80. Labs uses only `websecure` with TLS passthrough. Never add an HTTP route, public DNS record, ExternalDNS annotation, tunnel or port forward for Labs. Verify the tunnel still targets HTTP before changing the gateway.
+Keep the service off the public internet. The [existing wildcard tunnel](../../terraform/modules/cloudflare/main.tf) reaches Traefik's HTTP port 80. Labs uses only `websecure` with TLS passthrough. Never forward HTTP to Labs or add a public DNS record, ExternalDNS annotation, tunnel or port forward. Verify the tunnel still targets HTTP before changing the gateway.
+
+Test the Homepage shortcut as well as direct navigation in a fresh browser window on each network. Chromium can reuse Homepage's HTTP/2 connection because its wildcard certificate also covers `labs.stoneforge.dev`. The `misdirected` route only rejects such requests with 421 so the browser retries with a new TLS handshake. Keep `HostRegexp` here: a literal `Host` can take priority over TCP passthrough. This route must never point to an application. To probe it, run `curl --http2 -i https://home.stoneforge.dev/ -H 'Host: labs.stoneforge.dev'` without credentials. Expect 421, then 401 when opening Labs directly without credentials.
 
 [Nginx](nginx.conf) checks SNI against the requested Host, terminates TLS on 8443, and forwards the original Host, Origin and credentials to Bun on `127.0.0.1:8080` in the same pod. Only this loopback hop uses plain HTTP. The runtime authenticates requests before Blood dispatches an app. Only the base host's `/healthz` needs no credentials.
 
