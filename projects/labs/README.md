@@ -6,6 +6,29 @@
 
 One private gateway route and certificate cover `https://labs.stoneforge.dev/` and `https://<id>.labs.stoneforge.dev/`. `labs deploy ./my-app` updates the running platform. Adding or rolling back an app needs no cluster, image, certificate or DNS change.
 
+## Diagnose a private URL without credentials
+
+Run `bash scripts/check-labs.sh lan` from a LAN client using AdGuard, or `bash scripts/check-labs.sh tailnet` from a Tailscale client using split DNS. A Mac on Wi-Fi with Tailscale DNS enabled may use the tailnet path. The script needs Bash, dig and curl. It checks public DNS, the actual private gateway address, trusted TLS and unauthenticated responses. It never reads the operator token. A successful probe does not prove every public network path is blocked.
+
+With read-only access to the homelab context, compare the applied revision with `main`, check storage and endpoints, and correlate a failed probe with the gateway logs:
+
+```sh
+kubectl config current-context
+kubectl -n flux-system get kustomization labs infra
+kubectl -n labs get certificate,pvc,pod,svc,endpointslice,ingressroutetcp,middlewaretcp -o wide
+kubectl -n kube-system logs deploy/traefik -c traefik --since=2m | grep -F labs-private-clients
+```
+
+If the certificate and pod are ready but the gateway rejects `10.42.0.1`, it sees the node bridge instead of the client. Check Traefik's `externalTrafficPolicy` and the Tailscale subnet router's source NAT. Do not trust the bridge address or disable the allowlist. Check public NodePorts on every node and live wildcard tunnels separately: this checkout describes only the `homelab` tunnel.
+
+### Preserve client addresses on the shared gateway
+
+Before switching, inventory `kubectl get middleware,middlewaretcp -A -o yaml` and check routes that apply a source filter **after** login. A 401 does not test that filter. In particular, coordinate the unmanaged `projects/labs-pelts-devices` rule with its owner before changing either path. Preserve its login requirement. Record the old ranges and compare existing services from both networks before and after.
+
+For LAN traffic, Traefik needs `externalTrafficPolicy: Local` and a ready endpoint on the MetalLB announcer (`jitte`). For tailnet traffic, run `sudo env CHECK_ONLY=1 sh scripts/configure-gateway-source.sh` on `jitte` first. Verify the tailnet address, pod subnet, bridge and translated HTTPS port against the node and Traefik pod. After approval, `sudo sh scripts/configure-gateway-source.sh` installs the persistent host rule outside Flux. Repeat this step when rebuilding the node. It preserves the source only for tailnet HTTPS to that host and port, leaving other subnet traffic masqueraded.
+
+Run both client probes, then check `sudo nft list table ip homelab_gateway` for increasing counters on new tailnet connections. To roll back, restore the previous Traefik policy in Git, disable the host unit with `sudo systemctl disable --now homelab-gateway.service`, and run `sudo nft delete table ip homelab_gateway` (stopping the unit alone leaves the rule loaded). Restore the previous middleware ranges in coordination with the switch. Expect Labs to reject bridge traffic again.
+
 ## Check without a cluster
 
 From the homelab root, as a regular user:
