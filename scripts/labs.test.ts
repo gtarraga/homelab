@@ -28,7 +28,7 @@ test("the only Labs Flux entry selects Synology, requires its binding and stays 
     name: "labs", namespace: "flux-system", path: synology, suspend: true,
     postBuild: { substituteFrom: [{ kind: "ConfigMap", name: "labs-synology-binding", optional: false }] },
   }])
-  expect((await $`yq 'select(.kind == "Kustomization" and .metadata.name == "metallb-config") | .spec.path' - < ${cluster.stdout}`.text()).trim()).toBe("./infrastructure/networking/metallb/config")
+  expect((await $`yq 'select(.kind == "Kustomization" and .metadata.name == "metallb-config") | .spec.path' - < ${cluster.stdout}`.text()).trim()).toBe("./infrastructure/networking/metallb/labs")
   const projects = await $`KUBECONFIG=/dev/null kubectl kustomize ${root}/projects`.quiet()
   expect(await $`yq 'select(.metadata.namespace == "labs" or .metadata.name == "labs" or .spec.claimRef.namespace == "labs") | .kind' - < ${projects.stdout}`.text()).toBe("")
 })
@@ -84,8 +84,11 @@ test("only the two Minis support a manual move without replacing the disk or pri
     pod: minis, disk: minis, pool: "labs-private", ip: "192.168.1.69",
   })
   const metallb = join(root, "infrastructure/networking/metallb")
-  const active = await $`KUBECONFIG=/dev/null kubectl kustomize ${metallb}/config | yq -o=json '.' - | jq -s '
-    map(if .kind == "IPAddressPool" and .metadata.name == "home-lan" then .spec.addresses[1] = "192.168.1.56-192.168.1.68" else . end)'`.json()
+  const active = await $`KUBECONFIG=/dev/null kubectl kustomize ${metallb}/config | yq -o=json '.' - | jq -s '.'`.json()
+  expect(active).toContainEqual(expect.objectContaining({
+    kind: "IPAddressPool", metadata: expect.objectContaining({ name: "home-lan" }),
+    spec: { addresses: ["192.168.1.50-192.168.1.53", "192.168.1.56-192.168.1.68"] },
+  }))
   const candidate = await $`KUBECONFIG=/dev/null kubectl kustomize ${metallb}/labs | yq -o=json '.' - | jq -s '{
     other: map(select(.metadata.name != "labs-private")),
     labs: map(select(.metadata.name == "labs-private") | {kind, namespace: .metadata.namespace, spec})
@@ -116,25 +119,14 @@ test("manifests restrict ingress to private HTTPS and deny all egress", async ()
   ' < ${resources.stdout}`.quiet()
 })
 
-test("only the base and wildcard names use the dedicated Let's Encrypt DNS-01 issuer", async () => {
+test("Labs requests only the base and wildcard names from the existing cluster issuer", async () => {
   const dnsNames = [domain, `*.${domain}`]
-  const issuers = await $`jq -s '[.[] | select(.kind == "Issuer" or .kind == "ClusterIssuer") |
-    {kind, name: .metadata.name, namespace: .metadata.namespace, spec}]' < ${resources.stdout}`.json()
-  expect(issuers).toEqual([{
-    kind: "Issuer", name: "labs-acme", namespace: "labs",
-    spec: { acme: {
-      server: "https://acme-v02.api.letsencrypt.org/directory",
-      privateKeySecretRef: { name: "labs-acme-account" },
-      solvers: [{ selector: { dnsNames }, dns01: { cloudflare: {
-        apiTokenSecretRef: { name: "labs-cloudflare-dns01", key: "api-token" },
-      } } }],
-    } },
-  }])
+  await $`jq -es 'all(.[]; .kind != "Issuer" and .kind != "ClusterIssuer")' < ${resources.stdout}`.quiet()
   const certificate = await $`yq -o=json 'select(.kind == "Certificate")' - < ${bundle.stdout}`.json()
   expect(certificate).toMatchObject({
     metadata: { namespace: "labs" },
     spec: {
-      issuerRef: { kind: "Issuer", name: "labs-acme" }, secretName: "labs-tls", dnsNames,
+      issuerRef: { kind: "ClusterIssuer", name: "letsencrypt-cloudflare" }, secretName: "labs-tls", dnsNames,
       renewBeforePercentage: 33, privateKey: { rotationPolicy: "Always" },
     },
   })
