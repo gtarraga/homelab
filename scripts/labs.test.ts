@@ -19,13 +19,13 @@ async function field(expression: string) {
   return (await $`yq -er ${expression} - < ${bundle.stdout}`.text()).trimEnd()
 }
 
-test("the only Labs Flux entry selects Synology, requires its binding and stays suspended", async () => {
+test("the only active Labs Flux entry selects Synology and requires its binding", async () => {
   const cluster = await $`KUBECONFIG=/dev/null kubectl kustomize ${root}/clusters/local`.quiet()
   const entries = await $`yq -o=json '.' - < ${cluster.stdout} | jq -s 'map(select(.kind == "Kustomization" and
     (.metadata.name == "labs" or .spec.path == "./projects/labs" or .spec.path == "./projects/labs-synology-iscsi")) |
     {name: .metadata.name, namespace: .metadata.namespace, path: .spec.path, suspend: .spec.suspend, postBuild: .spec.postBuild})'`.json()
   expect(entries).toEqual([{
-    name: "labs", namespace: "flux-system", path: synology, suspend: true,
+    name: "labs", namespace: "flux-system", path: synology, suspend: false,
     postBuild: { substituteFrom: [{ kind: "ConfigMap", name: "labs-synology-binding", optional: false }] },
   }])
   expect((await $`yq 'select(.kind == "Kustomization" and .metadata.name == "metallb-config") | .spec.path' - < ${cluster.stdout}`.text()).trim()).toBe("./infrastructure/networking/metallb/labs")

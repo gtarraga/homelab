@@ -1,8 +1,8 @@
 # Private Labs
 
-[The homelab Flux entry](../../clusters/local/labs.yaml) selects **Synology iSCSI for apps and Files** and remains suspended. Do not apply `projects/labs` directly: it is the Longhorn base. The active `projects` bundle deploys neither variant.
+[The active homelab Flux entry](../../clusters/local/labs.yaml) selects **Synology iSCSI for apps and Files**. Do not apply `projects/labs` directly: it is the Longhorn base. The separate `projects` bundle deploys neither variant.
 
-**Labs runs on `cradle`. Moving it to `jitte` is manual.** Kubernetes can restart the runtime on the same Mini without a recovery controller. Keep Flux suspended until activation is approved: resuming can start Labs and public certificate issuance. Changing AdGuard rolls the resolver for the whole homelab, so keep that cutover separate.
+**Labs runs on `cradle`. Moving it to `jitte` is manual.** Kubernetes can restart the runtime on the same Mini without a recovery controller. When restoring a cluster, suspend Labs before reconciliation until storage and images are ready. Changing AdGuard rolls the resolver for the whole homelab, so keep that cutover separate.
 
 One Service, certificate and pair of private DNS rewrites cover `https://labs.stoneforge.dev/` and `https://<id>.labs.stoneforge.dev/`. `labs deploy ./my-app` updates the running platform. Adding or rolling back an app needs no cluster, image, certificate or DNS change.
 
@@ -17,7 +17,7 @@ KUBECONFIG=/dev/null bun --no-env-file test scripts/labs.test.ts
 shellcheck scripts/stage-labs-dns.sh
 ```
 
-Use Bun 1.4, `kubectl`, Mike Farah `yq` v4, `jq`, Nginx with HTTP SSL (tested on 1.30.8), OpenSSL 3, curl, `age-keygen`, SOPS with `set --value-stdin`, `shasum` and Perl. The tests check the selected NAS claim, the unselected Longhorn base, Flux suspension and DNS-01. They run the selected Nginx config on loopback with a disposable certificate chain and HTTP peer, including 8 MiB uploads and video ranges. The probe must reject both an incomplete chain and an untrusted root. DNS tests use a fresh age key and a synthetic AdGuard Secret. No test needs NAS access or a Cloudflare token, requests a public certificate or changes this checkout's DNS seed.
+Use Bun 1.4, `kubectl`, Mike Farah `yq` v4, `jq`, Nginx with HTTP SSL (tested on 1.30.8), OpenSSL 3, curl, `age-keygen`, SOPS with `set --value-stdin`, `shasum` and Perl. The tests check the selected NAS claim, the unselected Longhorn base, Flux activation and the issuer reference. They run the selected Nginx config on loopback with a disposable certificate chain and HTTP peer, including 8 MiB uploads and video ranges. The probe must reject both an incomplete chain and an untrusted root. DNS tests use a fresh age key and a synthetic AdGuard Secret. No test needs NAS access or a Cloudflare token, requests a public certificate or changes this checkout's DNS seed.
 
 Preview the selected Flux build with CLI 2.8. A dry run skips `substituteFrom` lookups, so substitute a **dummy** ID locally. Never apply this output.
 

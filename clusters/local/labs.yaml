@@ -4,8 +4,7 @@ metadata:
   name: labs
   namespace: flux-system
 spec:
-  # Keep suspended. Resuming can start Labs and public certificate issuance.
-  suspend: true
+  suspend: false
   interval: 10m0s
   retryInterval: 1m
   timeout: 5m
