@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Local edits only. The caller reviews and promotes each change through Git.
+# Only deploy pushes. Stage and promote prepare local changes for review.
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 jobs=projects/labs-pulls/jobs.yaml
@@ -91,13 +91,36 @@ if [[ ${1:-} == health ]]; then
   exit 0
 fi
 if [[ ! ${2:-} =~ ^sha256:[0-9a-f]{64}$ ]]; then
-  echo 'Usage: bash scripts/labs-release.sh stage|stage-preview|promote sha256:<digest> OR health' >&2
+  echo 'Usage: bash scripts/labs-release.sh stage|stage-preview|promote|deploy sha256:<digest> OR health' >&2
   exit 2
 fi
 image=ghcr.io/gtarraga/labs@$2
 git diff --exit-code HEAD -- "$jobs" "$workload" "$overlay"
 preview=no
 case $1 in
+  deploy)
+    # Reproduce the reviewed commit from current main, never from the candidate's scripts.
+    git fetch --quiet origin refs/heads/main
+    base=$(git rev-parse FETCH_HEAD)
+    if [[ $(git show -s --format=%P "$head") != "$base" || $(git diff --name-only "$base" "$head") != "$workload" ]]; then
+      echo 'Expected one isolated Labs image commit on current origin/main. Recheck staging before retrying.' >&2
+      exit 1
+    fi
+    scratch=$(mktemp -d)
+    git worktree add --quiet --detach "$scratch" "$base"
+    trap 'git worktree remove --force "$scratch"' EXIT
+    (
+      cd "$scratch"
+      export KUBECONFIG=/dev/null
+      bash scripts/labs-release.sh promote "$2"
+      git diff --exit-code "$head" --
+      kubectl kustomize projects/labs-synology-iscsi | yq -o=json 'select(.kind == "Deployment")' |
+        jq -se --arg image "$image" '[.[].spec.template.spec.containers[] | select(.name == "runtime").image] == [$image]' >/dev/null
+      bun --no-env-file test scripts/labs.test.ts
+    )
+    # Pin the verified commit. A concurrent update must reject the push, not trigger a rebase.
+    git push origin "$head:refs/heads/main"
+    ;;
   stage|stage-preview)
     if [[ $1 == stage-preview ]]; then preview=yes; fi
     [[ ! -e $jobs ]] || git ls-files --error-unmatch "$jobs" >/dev/null

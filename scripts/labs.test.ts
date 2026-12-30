@@ -41,7 +41,7 @@ test("promotion requires both staged Minis and the latest trusted Flux result fo
   await run`git add projects && git -c user.name=test -c user.email=test@localhost commit -qm baseline`
   await Bun.write(join(dir, "gh"), `#!/bin/sh
     test "$2" = "repos/gtarraga/homelab/commits/$(git rev-parse HEAD)/statuses?per_page=100" || exit 1
-    cat results.json
+    cat "$(dirname "$0")/results.json"
   `)
   await run`chmod +x gh`
   const script = join(root, "scripts/labs-release.sh")
@@ -63,7 +63,10 @@ test("promotion requires both staged Minis and the latest trusted Flux result fo
     expect(pod.containers[0].image).toBe(`ghcr.io/gtarraga/labs@${digest}`)
     expect(pod.containers.map(c => c.imagePullPolicy)).toEqual(["Always", "Always", "Always"])
   }
-  await run`git add projects && git -c user.name=test -c user.email=test@localhost commit -qm stage`
+  await run`mkdir scripts && cp ${script} scripts/`
+  await Bun.write(join(dir, "scripts/labs.test.ts"), `import { test } from "bun:test"
+    test("offline checks", () => { if (process.env.FAIL_CHECK) throw Error("failed check") })`)
+  await run`git add projects scripts && git -c user.name=test -c user.email=test@localhost commit -qm stage`
   const success = { context: "flux/labs-pulls", state: "success", creator: { login: "gtarraga-labs-flux[bot]" } }
   const results = join(dir, "results.json")
   for (const statuses of [[], [{ ...success, creator: { login: "other" } }], [{ ...success, state: "failure" }, success]]) {
@@ -78,6 +81,19 @@ test("promotion requires both staged Minis and the latest trusted Flux result fo
   expect(pod.imagePullSecrets).toEqual([{ name: "labs-registry" }])
   expect(pod.containers[0].image).toBe(`ghcr.io/gtarraga/labs@${digest}`)
   expect([...pod.containers, ...pod.initContainers].every(c => c.imagePullPolicy === "IfNotPresent")).toBe(true)
+
+  await run`git init -q --bare remote.git && git remote add origin ${join(dir, "remote.git")} && git push -q origin HEAD:main`
+  const remote = () => run`git --git-dir=remote.git rev-parse main`.text()
+  const staged = await remote()
+  await run`echo '# unrelated change' >> projects/labs/workload.yaml && git -c user.name=test -c user.email=test@localhost commit -qam mixed`
+  expect((await run`bash ${script} deploy ${digest}`.quiet().nothrow()).exitCode).not.toBe(0)
+  expect(await remote()).toBe(staged)
+  await run`git reset -q --hard HEAD^ && bash ${script} promote ${digest} && git -c user.name=test -c user.email=test@localhost commit -qam promote`
+  expect((await run`FAIL_CHECK=1 bash ${script} deploy ${digest}`.quiet().nothrow()).exitCode).not.toBe(0)
+  expect(await remote()).toBe(staged)
+  await run`bash ${script} deploy ${digest}`.quiet()
+  expect(await remote()).toBe(await run`git rev-parse HEAD`.text())
+  expect((await run`bash ${script} deploy ${digest}`.quiet().nothrow()).exitCode).not.toBe(0)
 })
 
 test("the static Synology driver is opt-in and restricted to the approved Minis", async () => {
