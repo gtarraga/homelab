@@ -2,7 +2,7 @@
 apiVersion: batch/v1
 kind: Job
 metadata:
-  name: labs-pull-cradle-a0c12356aa6c878f
+  name: labs-pull-cradle-8bfe302d2f5e9c72
   namespace: labs
 spec:
   activeDeadlineSeconds: 240
@@ -28,7 +28,7 @@ spec:
           emptyDir: {sizeLimit: 256Mi}
       containers:
         - name: runtime
-          image: ghcr.io/gtarraga/labs@sha256:c0f15c3c5ede30dd660c7836f9d8e65f8625da53e8764e664660c66903022d6c
+          image: ghcr.io/gtarraga/labs@sha256:264eaebe289632dff27aeb13c36b6c1d3ac22e4a503c802960e05cd0fe6e9565
           imagePullPolicy: Always
           workingDir: /opt/labs
           volumeMounts: [{name: runtime-tmp, mountPath: /tmp}]
@@ -51,7 +51,7 @@ spec:
 apiVersion: batch/v1
 kind: Job
 metadata:
-  name: labs-pull-jitte-a0c12356aa6c878f
+  name: labs-pull-jitte-8bfe302d2f5e9c72
   namespace: labs
 spec:
   activeDeadlineSeconds: 240
@@ -77,7 +77,7 @@ spec:
           emptyDir: {sizeLimit: 256Mi}
       containers:
         - name: runtime
-          image: ghcr.io/gtarraga/labs@sha256:c0f15c3c5ede30dd660c7836f9d8e65f8625da53e8764e664660c66903022d6c
+          image: ghcr.io/gtarraga/labs@sha256:264eaebe289632dff27aeb13c36b6c1d3ac22e4a503c802960e05cd0fe6e9565
           imagePullPolicy: Always
           workingDir: /opt/labs
           volumeMounts: [{name: runtime-tmp, mountPath: /tmp}]
