@@ -46,12 +46,18 @@ test("promotion requires both staged Minis and the latest trusted Flux result fo
   await run`chmod +x gh`
   const script = join(root, "scripts/labs-release.sh")
   const digest = `sha256:${"a".repeat(64)}`
-  await run`bash ${script} stage ${digest}`
+  await run`bash ${script} stage-preview ${digest}`
   await run`git diff --exit-code`
   const jobs = await run`yq -o=json '.' projects/labs-pulls/jobs.yaml | jq -s 'map(.spec.template.spec)'`.json()
   expect(jobs.map(pod => pod.nodeSelector["kubernetes.io/hostname"])).toEqual(["cradle", "jitte"])
   for (const pod of jobs) {
-    expect(pod.volumes).toBeUndefined()
+    expect(pod.volumes).toEqual([{ name: "runtime-tmp", emptyDir: { sizeLimit: "256Mi" } }])
+    expect(pod.securityContext).toMatchObject({ runAsUser: 10001, runAsGroup: 10001, seccompProfile: { type: "RuntimeDefault" } })
+    expect(pod.containers[0]).toMatchObject({
+      command: ["bun", "--no-env-file", "/opt/labs/runtime/preview-probe.ts"], workingDir: "/opt/labs",
+      volumeMounts: [{ name: "runtime-tmp", mountPath: "/tmp" }],
+      securityContext: { readOnlyRootFilesystem: true, allowPrivilegeEscalation: false, capabilities: { drop: ["ALL"] } },
+    })
     expect(pod.automountServiceAccountToken).toBe(false)
     expect(pod.imagePullSecrets).toEqual([{ name: "labs-registry" }])
     expect(pod.containers[0].image).toBe(`ghcr.io/gtarraga/labs@${digest}`)

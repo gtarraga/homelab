@@ -48,12 +48,25 @@ spec:
       securityContext:
         runAsNonRoot: true
         runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
         seccompProfile: {type: RuntimeDefault}
+      volumes:
+        - name: runtime-tmp
+          emptyDir: {sizeLimit: 256Mi}
       containers:
         - name: runtime
           image: $image
           imagePullPolicy: Always
-          command: [bun, --version]
+          workingDir: /opt/labs
+          volumeMounts: [{name: runtime-tmp, mountPath: /tmp}]
+EOF
+    if [[ $preview == yes ]]; then
+      echo '          command: [bun, --no-env-file, /opt/labs/runtime/preview-probe.ts]'
+    else
+      echo '          command: [bun, --version]'
+    fi
+    cat <<EOF
           securityContext: &restricted
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true
@@ -78,13 +91,15 @@ if [[ ${1:-} == health ]]; then
   exit 0
 fi
 if [[ ! ${2:-} =~ ^sha256:[0-9a-f]{64}$ ]]; then
-  echo 'Usage: bash scripts/labs-release.sh stage|promote sha256:<digest> OR health' >&2
+  echo 'Usage: bash scripts/labs-release.sh stage|stage-preview|promote sha256:<digest> OR health' >&2
   exit 2
 fi
 image=ghcr.io/gtarraga/labs@$2
 git diff --exit-code HEAD -- "$jobs" "$workload" "$overlay"
+preview=no
 case $1 in
-  stage)
+  stage|stage-preview)
+    if [[ $1 == stage-preview ]]; then preview=yes; fi
     [[ ! -e $jobs ]] || git ls-files --error-unmatch "$jobs" >/dev/null
     attempt=$(openssl rand -hex 8)
     manifest=$(render)
@@ -94,6 +109,7 @@ case $1 in
     # Reconstruct both Jobs rather than trusting a green status for an unrelated digest.
     attempt=$(sed -n 's/^  name: labs-pull-cradle-\([0-9a-f]\{16\}\)$/\1/p' "$jobs")
     [[ $attempt =~ ^[0-9a-f]{16}$ ]]
+    if grep -Fq '/opt/labs/runtime/preview-probe.ts' "$jobs"; then preview=yes; fi
     manifest=$(render)
     git show "HEAD:$jobs" | diff -u - <(printf '%s\n' "$manifest")
     ready labs-pulls
