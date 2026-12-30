@@ -1,0 +1,50 @@
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: {name: executor-traefik}
+spec:
+  podSelector: {matchLabels: {app: labs-executor}}
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: kube-system}}
+          podSelector: {matchLabels: {app.kubernetes.io/name: traefik, app.kubernetes.io/instance: traefik-kube-system}}
+      ports: [{protocol: TCP, port: 8080}]
+---
+apiVersion: v1
+kind: Service
+metadata: {name: executor}
+spec:
+  type: ClusterIP
+  selector: {app: labs-executor}
+  ports: [{name: http, port: 8080, targetPort: 8080}]
+---
+# cloudflared forwards the proxied hostname to Traefik's web entrypoint.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: executor
+  annotations:
+    external-dns.public/enabled: 'true'
+    traefik.ingress.kubernetes.io/router.entrypoints: web
+spec:
+  ingressClassName: traefik
+  rules:
+    - host: executor.stoneforge.dev
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service: {name: executor, port: {number: 8080}}
+---
+# Split DNS sends local HTTPS directly to Traefik, skipping cloudflared.
+apiVersion: traefik.io/v1alpha1
+kind: IngressRoute
+metadata: {name: executor-https}
+spec:
+  entryPoints: [websecure]
+  tls: {}
+  routes:
+    - match: 'Host(`executor.stoneforge.dev`)'
+      kind: Rule
+      services: [{name: executor, port: 8080}]

@@ -25,6 +25,7 @@ echo 'PASS public resolver: no address or alias for base or probe'
 for path in "$domain/healthz" "$domain/mcp" "$domain/api/files" "probe.$domain/"; do
   expected=401
   if [[ $path == */healthz ]]; then expected=200; fi
+  if [[ $path == */mcp ]]; then expected=403; fi
   # Use the client's actual resolver, including Tailscale split DNS on macOS.
   if ! result=$(curl -q --noproxy '*' --silent --show-error --max-time 8 \
       --output /dev/null --write-out '%{remote_ip} %{http_code}' "https://$path"); then

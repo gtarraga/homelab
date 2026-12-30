@@ -139,7 +139,8 @@ test("manifests restrict ingress to private HTTPS and deny all egress", async ()
   await $`jq -es '
     def of($kind): map(select(.kind == $kind));
     (of("MiddlewareTCP") | map([.metadata.name,.spec.ipAllowList.sourceRange]) == [["private-clients",["192.168.1.0/24","100.64.0.0/10"]]]) and
-    (of("Service") | length == 1) and
+    (of("Service") | map(.metadata.name) == ["labs", "labs-mcp"]) and
+    (of("Service")[1].spec == {type:"ClusterIP",selector:{app:"labs"},ports:[{name:"mcp",port:9443,protocol:"TCP",targetPort:9443}]}) and
     (of("Service")[0].spec | .type == "ClusterIP" and .externalIPs == null and .clusterIP == null and
       .ports == [{name:"https",port:443,protocol:"TCP",targetPort:"https"}]) and
     (of("IngressRoute") | map(.spec) == [{entryPoints:["websecure"],tls:{},routes:[{
@@ -151,7 +152,8 @@ test("manifests restrict ingress to private HTTPS and deny all egress", async ()
     (of("NetworkPolicy") | any(.[]; .spec.podSelector == {} and .spec.policyTypes == ["Ingress", "Egress"]) and
       all(.[]; (.spec.egress // []) == []) and
       [.[] | .spec.ingress[]?] == [{from: [{namespaceSelector:{matchLabels:{"kubernetes.io/metadata.name":"kube-system"}},
-        podSelector:{matchLabels:{"app.kubernetes.io/name":"traefik","app.kubernetes.io/instance":"traefik-kube-system"}}}], ports:[{port:8443,protocol:"TCP"}]}]) and
+        podSelector:{matchLabels:{"app.kubernetes.io/name":"traefik","app.kubernetes.io/instance":"traefik-kube-system"}}}], ports:[{port:8443,protocol:"TCP"}]},
+        {from:[{namespaceSelector:{matchLabels:{"kubernetes.io/metadata.name":"executor"}},podSelector:{matchLabels:{app:"labs-executor"}}}],ports:[{port:9443,protocol:"TCP"}]}]) and
     (of("Deployment")[0].spec.template.spec | (.hostNetwork != true) and .automountServiceAccountToken == false and
       all(.containers[]; .securityContext.readOnlyRootFilesystem == true) and
       (if .containers[0].image == "localhost/labs:git-b07bed98de99" then
@@ -289,12 +291,17 @@ test("the rendered edge verifies TLS and preserves app, MCP, Files upload and vi
   })
   const socket = Bun.listen({ hostname: "127.0.0.1", port: 0, socket: { data() {} } })
   const port = socket.port
+  const internal = Bun.listen({ hostname: "127.0.0.1", port: 0, socket: { data() {} } })
+  const mcpPort = internal.port
+  internal.stop(true)
   socket.stop(true)
   const conf = await field('select(.kind == "ConfigMap") | .data."nginx.conf"')
-  expect(conf.match(/\blisten \S+/g)).toEqual(["listen 8443", "listen 8443"])
+  expect(conf.match(/\blisten \S+/g)).toEqual(["listen 8443", "listen 9443", "listen 9443", "listen 8443"])
   await Bun.write(join(dir, "nginx.conf"), conf
     .replaceAll("listen 8443", `listen 127.0.0.1:${port}`)
-    .replace("127.0.0.1:8080", `127.0.0.1:${peer.port}`)
+    .replaceAll("listen 9443", `listen 127.0.0.1:${mcpPort}`)
+    .replace("allow 10.42.0.0/16;", "allow 127.0.0.1;")
+    .replaceAll("127.0.0.1:8080", `127.0.0.1:${peer.port}`)
     .replaceAll("/tmp/", `${dir}/`).replace("default /tls;", `default ${dir}/tls;`))
   const run = ["nginx", "-p", `${dir}/`, "-e", "stderr", "-c", join(dir, "nginx.conf")]
   await $`${run} -t`.quiet()
@@ -318,7 +325,13 @@ test("the rendered edge verifies TLS and preserves app, MCP, Files upload and vi
       expect(reply).toMatchObject({ url: `http://${target}`, method: "GET", auth: "Basic test", proto: "https", client: "127.0.0.1" })
     }
     const base = `https://${domain}`
-    const reply = await $`${curl} -H 'Authorization: Bearer test' -H ${`Origin: ${base}`} -d '{}' ${base}/mcp`.json()
+    const executor = [...curl.slice(0, -1), `::127.0.0.1:${mcpPort}`]
+    for (const path of ["/mcp", "/mcp?test", "/%6dcp", "/other/../mcp"]) {
+      expect(await $`${curl} --path-as-is -H 'Authorization: Bearer test' -H 'X-Forwarded-For: 10.42.3.5' -d '{}' -o /dev/null -w '%{http_code}' ${base}${path}`.text()).toBe("403")
+    }
+    expect(await $`${curl} -H 'Authorization: Basic test' https://notes.${domain}/mcp`.json()).toMatchObject({url: `http://notes.${domain}/mcp`})
+    expect(await $`${executor} -H 'Authorization: Bearer test' -o /dev/null -w '%{http_code}' ${base}:9443/api/files`.text()).toBe("404")
+    const reply = await $`${executor} -H 'Authorization: Bearer test' -H ${`Origin: ${base}`} -d '{}' ${base}:9443/mcp`.json()
     expect(reply).toMatchObject({ url: `http://${domain}/mcp`, method: "POST", origin: base, auth: "Bearer test", bytes: 2 })
     const content = Buffer.alloc(8 * 1024 * 1024).toString("base64")
     for (const [route, input] of [
@@ -335,7 +348,7 @@ test("the rendered edge verifies TLS and preserves app, MCP, Files upload and vi
     const lines = headers.toLowerCase().split("\r\n")
     for (const [name, value] of Object.entries(videoHeaders)) expect(lines).toContain(`${name}: ${value}`)
     expect(body).toBe("seek")
-    expect(await $`${curl} -o /dev/null -w '%{http_code}' ${base}/mcp`.text()).toBe("401")
+    expect(await $`${executor} -o /dev/null -w '%{http_code}' ${base}:9443/mcp`.text()).toBe("401")
     expect(await $`${curl} -o /dev/null -w '%{http_code}' -H ${`Host: notes.${domain}`} ${base}/`.text()).toBe("421")
     for (const host of ["outside.invalid", `nested.notes.${domain}`]) {
       expect((await $`${curl} https://${host}/`.quiet().nothrow()).exitCode).toBe(35)

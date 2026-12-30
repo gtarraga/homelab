@@ -1,0 +1,116 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: executor
+  annotations: {kustomize.toolkit.fluxcd.io/prune: disabled}
+  labels: {pod-security.kubernetes.io/enforce: restricted}
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: executor-data
+  annotations: {kustomize.toolkit.fluxcd.io/prune: disabled}
+spec:
+  storageClassName: longhorn
+  accessModes: [ReadWriteOncePod]
+  resources:
+    requests: {storage: 5Gi}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: {name: executor}
+spec:
+  podSelector: {}
+  policyTypes: [Ingress, Egress]
+  ingress: []
+  egress:
+    - to:
+        - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: kube-system}}
+          podSelector: {matchLabels: {k8s-app: kube-dns}}
+      ports: [{protocol: UDP, port: 53}, {protocol: TCP, port: 53}]
+    - to:
+        - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: labs}}
+          podSelector: {matchLabels: {app: labs}}
+      ports: [{protocol: TCP, port: 9443}]
+    # Public HTTPS for package downloads. No general LAN or tailnet access.
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            except: [0.0.0.0/8, 10.0.0.0/8, 100.64.0.0/10, 127.0.0.0/8, 169.254.0.0/16, 172.16.0.0/12, 192.168.0.0/16, 224.0.0.0/3]
+      ports: [{protocol: TCP, port: 443}]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: labs-executor}
+spec:
+  replicas: 1
+  strategy: {type: Recreate}
+  selector: {matchLabels: {app: labs-executor}}
+  template:
+    metadata: {labels: {app: labs-executor}}
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      nodeSelector: {kubernetes.io/arch: amd64, kubernetes.io/hostname: cradle}
+      hostAliases:
+        - ip: 127.0.0.1
+          hostnames: [labs.stoneforge.dev]
+      securityContext:
+        fsGroup: 1000
+        fsGroupChangePolicy: OnRootMismatch
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: executor
+          # 2.0.0-beta.106 matches the Labs connector's apps 0.0.1-beta.163.
+          image: ghcr.io/usefulsoftwareco/executor-selfhost@sha256:d4bb43a23342102e0acb2744d99f11ead208169abb9e11e5bc507085d86cde92
+          env:
+            - {name: HOST, value: '127.0.0.1'}
+            - {name: BETTER_AUTH_URL, value: 'http://localhost:4400'}
+            - {name: EXECUTOR_APPS_ALLOW_PRIVATE_FETCH, value: 'true'}
+            - {name: DO_NOT_TRACK, value: '1'}
+          securityContext:
+            runAsUser: 1000
+            runAsNonRoot: true
+            allowPrivilegeEscalation: false
+            capabilities: {drop: [ALL]}
+          volumeMounts:
+            - {name: data, mountPath: /app/data}
+            - {name: telemetry, mountPath: /app/motel-data}
+          resources:
+            requests: {cpu: 100m, memory: 512Mi}
+            limits: {cpu: '2', memory: 2Gi}
+        - name: edge
+          image: docker.io/library/nginx:1.30.8-alpine@sha256:8eb04fe3b385090e9aa02961f77398ad09b6bf33ab07f6669a5bb7acce22c0d3
+          command: [nginx, -e, stderr, -c, /config/nginx.conf, -g, 'daemon off;']
+          securityContext:
+            runAsUser: 101
+            runAsNonRoot: true
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
+          startupProbe:
+            exec:
+              command: [curl, -fsS, 'http://127.0.0.1:4400/health']
+            timeoutSeconds: 10
+            periodSeconds: 10
+            failureThreshold: 30
+          readinessProbe:
+            exec:
+              command: [curl, -fsS, 'http://127.0.0.1:4400/health']
+            timeoutSeconds: 30
+            periodSeconds: 30
+          volumeMounts:
+            - {name: config, mountPath: /config, readOnly: true}
+            - {name: tmp, mountPath: /tmp}
+          resources:
+            requests: {cpu: 5m, memory: 8Mi}
+            limits: {cpu: 250m, memory: 64Mi}
+      volumes:
+        - name: config
+          configMap: {name: executor-edge}
+        - name: data
+          persistentVolumeClaim: {claimName: executor-data}
+        - name: tmp
+          emptyDir: {sizeLimit: 64Mi}
+        - name: telemetry
+          emptyDir: {sizeLimit: 2Gi}

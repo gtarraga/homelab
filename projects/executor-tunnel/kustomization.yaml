@@ -1,0 +1,34 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: executor
+resources:
+  - ../executor
+  - ingress.yaml
+configMapGenerator:
+  - name: executor-edge
+    namespace: executor
+    behavior: merge
+    files: [tunnel.server.conf]
+patches:
+  - target: {kind: Deployment, name: labs-executor}
+    patch: |-
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata: {name: labs-executor}
+      spec:
+        template:
+          spec:
+            containers:
+              - name: executor
+                env:
+                  - {name: BETTER_AUTH_URL, value: 'https://executor.stoneforge.dev'}
+              - name: edge
+                # Never publish the first-owner wizard, even on a fresh PVC.
+                readinessProbe:
+                  exec:
+                    command:
+                      - sh
+                      - -ec
+                      - >-
+                        curl -fsS -H 'Host: executor.stoneforge.dev' http://127.0.0.1:8080/api/auth/self-host/config
+                        | grep -q '"setup":false'

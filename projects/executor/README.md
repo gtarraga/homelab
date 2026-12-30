@@ -1,0 +1,20 @@
+# Executor for private MCPs
+
+Keep existing integrations on Executor Cloud. This [self-hosted instance](https://executor.sh/docs/run/self-host) starts with Labs only. No Tailscale tag, public VPS port or agent VPN is required. The base has no Service or ingress. The optional [tunnel overlay](../executor-tunnel) publishes the Executor dashboard, login and OAuth MCP endpoint together, never Labs itself.
+
+Only this pod resolves `labs.stoneforge.dev` to loopback. Nginx forwards TLS unchanged to `labs-mcp.labs.svc.cluster.local:9443`. Labs checks the bearer credential after NetworkPolicy checks both namespace and pod labels. Restrict namespace writes, exec and port forwarding to trusted administrators. Private fetch applies to every installed app. Review each connector and its egress before adding another. Back up all of `/app/data` encrypted, including the database and encryption keys. Restore them together with the tunnel disabled.
+
+## Claim ownership before publishing
+
+1. Run `bun test scripts/labs.test.ts` with kubectl, yq v4, jq, OpenSSL, curl and nginx. After approved rollout check Flux `projects` and `labs`, then `kubectl -n executor get pvc,pod,networkpolicy,svc,ingress`. Expect one ready pod on cradle, bound storage, no Service or ingress. Direct operator MCP access stops at this step. The Labs CLI and portal remain separate.
+2. On the owner's trusted workstation, run `kubectl -n executor port-forward deployment/labs-executor 4400:4400`. Open `http://localhost:4400` there. The first signup owns the instance. Finish setup and confirm `curl -fsS http://localhost:4400/api/auth/self-host/config | jq -e '.setup == false'`. Never share this port forward.
+3. Run `bash scripts/check-labs.sh tailnet` from an orb and `bash scripts/check-labs.sh lan` from the LAN. Both must see 403 at Labs `/mcp`. From an unrelated pod and a tailnet client with pod routes, try `curl --connect-timeout 3 --resolve labs.stoneforge.dev:9443:$LABS_POD_IP https://labs.stoneforge.dev:9443/mcp` with the actual pod IP. Require network denial or 403. A 401 means isolation failed. From `kubectl -n executor exec deployment/labs-executor -c edge -- curl -i https://labs.stoneforge.dev:9443/mcp` expect 401 without credentials.
+4. With the matching Executor CLI `2.0.0-beta.106`, export `EXECUTOR_HOST=http://localhost:4400` and `LABS_URL=https://labs.stoneforge.dev:9443`. Run `executor apps login --host "$EXECUTOR_HOST"` and follow the [Labs package instructions](https://github.com/gtarraga/labs/tree/main/mcp#install-once-on-self-hosted-executor). Enter the operator token once in the Labs account form, never in chat or agent configuration. Require a healthy account. Stop the port forward.
+
+## Enable external agents separately
+
+After owner setup, isolation checks and explicit publication approval, replace `executor` with `executor-tunnel` in [the projects bundle](../kustomization.yaml). Render with `kubectl kustomize projects` before shipping. The existing wildcard Cloudflare Tunnel uses Traefik web. Split DNS uses websecure. Verify HTTPS and owner login from both paths. Require setup POST 403, anonymous `/mcp` POST 401 and `/.well-known/oauth-authorization-server` issuer `https://executor.stoneforge.dev/api/auth`.
+
+Connect each agent separately to `https://executor.stoneforge.dev/mcp` using [scoped OAuth](https://executor.sh/docs/mcp/scoped-connections). Grant only the Labs account and `app_guide`, `list_apps`, `app_status`, `app_versions`, `deploy_app` and `verify_app`. Select **In your browser** for approvals. Automatic approves writes. Do not grant management, Files, events or deletion. A client ID identifies a registration, not the caller. Never copy tokens between clients.
+
+Verify `list_apps` succeeds, `delete_app` is absent and declining a deployment leaves the release unchanged. Revoke a test connection and require rejection. To withdraw publication, revert to the base, check DNS and ingress removal, and revoke agent grants. Keep the Labs gateway denial and both data volumes intact.
