@@ -17,6 +17,10 @@ CLONE_LABEL = 'longhorn.io/for-cloning-volume'
 CLONE_NAMESPACE = uuid.UUID('08958d54-65cd-4d87-8627-9831a1eab170')
 
 
+class CleanupError(ValueError):
+    """Only fixed, non-sensitive messages may be logged."""
+
+
 def cleanup(request, namespace, pod, pod_uid, source, storage_class):
     claim = request(f'/api/v1/namespaces/{namespace}/persistentvolumeclaims/{pod}-copy')
     spec = claim['spec']
@@ -27,24 +31,38 @@ def cleanup(request, namespace, pod, pod_uid, source, storage_class):
             and spec['dataSource']['kind'] == 'PersistentVolumeClaim'
             and spec['dataSource']['name'] == 'executor-data'
             and clone == 'pvc-' + claim['metadata']['uid'] and clone != source):
-        raise ValueError('Unexpected ephemeral claim')
+        raise CleanupError('Unexpected ephemeral claim')
 
     original = request(f'{LONGHORN}/volumes/{source}')
     copy = request(f'{LONGHORN}/volumes/{clone}')
-    status = copy['status']['cloneStatus']
-    snapshot = str(uuid.uuid5(CLONE_NAMESPACE, original['metadata']['uid'] + copy['metadata']['uid']))
-    if not (copy['spec']['dataEngine'] == 'v1' and copy['spec']['cloneMode'] == 'full-copy'
-            and copy['status']['robustness'] == 'healthy' and copy['status']['state'] == 'attached'
-            and status['state'] == 'completed' and status['sourceVolume'] == source
-            and status['snapshot'] == snapshot):
-        raise ValueError('Unconfirmed full copy')
+    clone_uid = copy['metadata']['uid']
+    snapshot = str(uuid.uuid5(CLONE_NAMESPACE, original['metadata']['uid'] + clone_uid))
+    # CSI can mount a full copy before Longhorn finishes rebuilding its second replica.
+    for attempt in range(90):
+        if attempt:
+            time.sleep(2)
+            copy = request(f'{LONGHORN}/volumes/{clone}')
+        status = copy['status']['cloneStatus']
+        if not (copy['metadata']['uid'] == clone_uid and not copy['metadata'].get('deletionTimestamp')
+                and copy['spec']['dataEngine'] == 'v1' and copy['spec']['cloneMode'] == 'full-copy'
+                and status['sourceVolume'] == source and status['snapshot'] == snapshot):
+            raise CleanupError('Unconfirmed full copy identity')
+        if status['state'] not in ('copy-completed-awaiting-healthy', 'completed'):
+            raise CleanupError('Full copy did not finish')
+        if (status['state'] == 'completed' and copy['status']['robustness'] == 'healthy'
+                and copy['status']['state'] == 'attached'):
+            break
+        if not attempt:
+            print('Waiting for healthy attached clone', flush=True)
+    else:
+        raise TimeoutError('Full copy did not become healthy')
 
     path = f'{LONGHORN}/snapshots/{snapshot}'
     item = request(path)
     meta = item['metadata']
     if not (item['spec']['volume'] == source and item['status']['labels'].get(CLONE_LABEL) == clone
             and item['status']['readyToUse'] and not meta.get('deletionTimestamp')):
-        raise ValueError('Unconfirmed snapshot ownership')
+        raise CleanupError('Unconfirmed snapshot ownership')
     request(path, {'uid': meta['uid'], 'resourceVersion': meta['resourceVersion']})
 
     # V1 cannot purge the parent of volume-head until the next snapshot.
@@ -57,7 +75,7 @@ def cleanup(request, namespace, pod, pod_uid, source, storage_class):
                 return
             raise
         if current['metadata']['uid'] != meta['uid']:
-            raise ValueError('Snapshot replaced')
+            raise CleanupError('Snapshot replaced')
         if current['metadata'].get('deletionTimestamp') and current['status']['markRemoved']:
             return
     raise TimeoutError('Snapshot not marked removed')
@@ -86,5 +104,9 @@ if __name__ == '__main__':
         main()
     except HTTPError as error:
         sys.exit(f'Cleanup API returned {error.code}')
+    except CleanupError as error:
+        sys.exit(f'Cleanup failed: {error}')
+    except TimeoutError:
+        sys.exit('Cleanup timed out waiting for Longhorn or the API')
     except Exception as error:
         sys.exit(f'Cleanup failed: {type(error).__name__}')

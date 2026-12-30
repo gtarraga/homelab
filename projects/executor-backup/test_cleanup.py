@@ -38,6 +38,27 @@ class SnapshotTest(unittest.TestCase):
             cleanup(self.request, 'executor', 'backup', 'pod-uid', 'pvc-original', 'temporary')
         self.assertTrue(self.snapshot['status']['markRemoved'])
 
+    def test_mount_can_precede_replica_health(self):
+        self.clone['state'] = 'copy-completed-awaiting-healthy'
+        volume = self.resources['pvc-claim']['status']
+        volume['robustness'] = 'degraded'
+
+        def advance(_):
+            if self.clone['state'] != 'completed':
+                self.assertNotIn('deletionTimestamp', self.snapshot['metadata'])
+                volume['robustness'] = 'healthy'
+                self.clone['state'] = 'completed'
+
+        with patch('cleanup.time.sleep', advance):
+            cleanup(self.request, 'executor', 'backup', 'pod-uid', 'pvc-original', 'temporary')
+        self.assertTrue(self.snapshot['status']['markRemoved'])
+
+    def test_unhealthy_clone_times_out_without_deleting(self):
+        self.clone['state'] = 'copy-completed-awaiting-healthy'
+        with patch('cleanup.time.sleep'), self.assertRaises(TimeoutError):
+            cleanup(self.request, 'executor', 'backup', 'pod-uid', 'pvc-original', 'temporary')
+        self.assertNotIn('deletionTimestamp', self.snapshot['metadata'])
+
     def test_refuses_ambiguous_ownership_or_incomplete_copy(self):
         for obj, key, value in [
             (self.owner, 'uid', 'previous-pod'),
