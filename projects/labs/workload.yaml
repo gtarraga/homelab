@@ -62,6 +62,9 @@ spec:
             - {name: LABS_ROOT, value: /data/labs}
             - {name: LABS_TOKEN_FILE, value: /run/labs/auth/token}
             - {name: LABS_GRANTS_DIR, value: /run/labs/grants}
+            # Public script ID for the Homelab project. No guest app mappings.
+            - name: LABS_AMP_WIDGETS
+              value: '{"portal":"pw_KkVXZWwAX8hWW1mB0PydGz0-Fo40dswsJdbl9Mo8fI0"}'
           securityContext:
             runAsUser: 10001
             runAsGroup: 10001

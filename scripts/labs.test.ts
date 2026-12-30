@@ -195,7 +195,8 @@ test("only the loopback runtime gets the operator token, only Nginx gets the TLS
   ' < ${resources.stdout}`.json()
   expect(contract).toEqual({
     env: { LABS_URL: `https://${domain}`, LABS_HOST: "127.0.0.1", LABS_PORT: "8080", LABS_TLS_TERMINATED: "1",
-      LABS_ROOT: "/data/labs", LABS_TOKEN_FILE: "/run/labs/auth/token", LABS_GRANTS_DIR: "/run/labs/grants" },
+      LABS_ROOT: "/data/labs", LABS_TOKEN_FILE: "/run/labs/auth/token", LABS_GRANTS_DIR: "/run/labs/grants",
+      LABS_AMP_WIDGETS: expect.stringMatching(/^\{"portal":"pw_[A-Za-z0-9_-]{1,200}"\}$/) },
     secrets: ["labs-auth", "labs-grants", "labs-tls"],
     mounts: [["https", "labs-tls", "/tls", true], ["runtime", "labs-auth", "/run/labs/auth", true],
       ["runtime", "labs-grants", "/run/labs/grants", true]],

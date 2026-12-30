@@ -6,6 +6,8 @@
 
 One private gateway route and certificate cover `https://labs.stoneforge.dev/` and `https://<id>.labs.stoneforge.dev/`. `labs deploy ./my-app` updates the running platform. Adding or rolling back an app needs no cluster, image, certificate or DNS change.
 
+Open [portal review](https://labs.stoneforge.dev/?amp) as an operator to send feedback to `gtarraga/homelab`. Review selected page text before sending. Only `https://labs.stoneforge.dev` is allowed in Amp. `LABS_AMP_WIDGETS` maps only `portal` to the public script ID. Leave app subdomains out of both settings. Remove `?amp` for ordinary browsing.
+
 ## Diagnose a private URL without credentials
 
 Run `bash scripts/check-labs.sh lan` from a LAN client using AdGuard, or `bash scripts/check-labs.sh tailnet` from a Tailscale client using split DNS. A Mac on Wi-Fi with Tailscale DNS enabled may use the tailnet path. The script needs Bash, dig and curl. It checks public DNS, the actual private gateway address, trusted TLS and unauthenticated responses. It never reads the operator token. A successful probe does not prove every public network path is blocked.
