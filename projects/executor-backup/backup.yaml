@@ -17,7 +17,7 @@ parameters:
 ---
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
-metadata: {name: executor-backup}
+metadata: {name: executor-backup, namespace: executor}
 spec:
   podSelector: {matchLabels: {app: executor-backup}}
   policyTypes: [Ingress, Egress]
@@ -26,10 +26,14 @@ spec:
     - to:
         - ipBlock: {cidr: "${BACKUP_HOST}/32"}
       ports: [{protocol: TCP, port: 445}]
+    # K3s enforces egress after Service DNAT.
+    - to:
+        - ipBlock: {cidr: "${BACKUP_API_ENDPOINT}/32"}
+      ports: [{protocol: TCP, port: 6443}]
 ---
 apiVersion: batch/v1
 kind: CronJob
-metadata: {name: executor-backup}
+metadata: {name: executor-backup, namespace: executor}
 spec:
   schedule: "0 3 * * *"
   timeZone: Europe/Madrid
@@ -47,6 +51,7 @@ spec:
         metadata: {labels: {app: executor-backup}}
         spec:
           restartPolicy: Never
+          serviceAccountName: executor-backup
           automountServiceAccountToken: false
           enableServiceLinks: false
           nodeSelector: {kubernetes.io/arch: amd64}
@@ -58,13 +63,29 @@ spec:
             fsGroupChangePolicy: OnRootMismatch
             seccompProfile: {type: RuntimeDefault}
           initContainers:
-            - name: capture
+            - name: release-snapshot
               image: &image ghcr.io/gtarraga/executor-backup@sha256:${BACKUP_IMAGE_SHA256}
-              command: [bash, /backup/capture.sh]
+              command: [python, -IB, /cleanup/cleanup.py]
+              env:
+                - {name: POD_NAMESPACE, valueFrom: {fieldRef: {fieldPath: metadata.namespace}}}
+                - {name: POD_NAME, valueFrom: {fieldRef: {fieldPath: metadata.name}}}
+                - {name: POD_UID, valueFrom: {fieldRef: {fieldPath: metadata.uid}}}
+                - {name: SOURCE_VOLUME, value: "${BACKUP_SOURCE_VOLUME}"}
+                - {name: CLONE_CLASS, value: &cloneClass executor-backup-clone}
+              volumeMounts:
+                - {name: cleanup, mountPath: /cleanup, readOnly: true}
+                - {name: api, mountPath: /api, readOnly: true}
               securityContext: &restricted
                 allowPrivilegeEscalation: false
                 readOnlyRootFilesystem: true
                 capabilities: {drop: [ALL]}
+              resources:
+                requests: {cpu: 10m, memory: 32Mi}
+                limits: {cpu: 250m, memory: 96Mi}
+            - name: capture
+              image: *image
+              command: [bash, /backup/capture.sh]
+              securityContext: *restricted
               resources: &resources
                 requests: {cpu: 50m, memory: 64Mi, ephemeral-storage: 6Gi}
                 limits: {cpu: '1', memory: 384Mi, ephemeral-storage: 7Gi}
@@ -83,11 +104,20 @@ spec:
                 - {name: output, mountPath: /output, readOnly: true}
                 - {name: auth, mountPath: /auth, readOnly: true}
           volumes:
+            - name: cleanup
+              configMap: {name: executor-backup-cleanup}
+            - name: api
+              projected:
+                sources:
+                  - serviceAccountToken: {path: token, expirationSeconds: 600}
+                  - configMap:
+                      name: kube-root-ca.crt
+                      items: [{key: ca.crt, path: ca.crt}]
             - name: copy
               ephemeral:
                 volumeClaimTemplate:
                   spec:
-                    storageClassName: executor-backup-clone
+                    storageClassName: *cloneClass
                     accessModes: [ReadWriteOncePod]
                     resources: {requests: {storage: 5Gi}}
                     dataSource: {kind: PersistentVolumeClaim, name: executor-data}
