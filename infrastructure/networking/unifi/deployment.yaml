@@ -19,7 +19,7 @@ spec:
         kubernetes.io/hostname: jitte
       initContainers:
         - name: prepare-certificate-trust
-          image: docker.io/linuxserver/unifi-network-application:10.3.58@sha256:f87c4d57285f3118a0bad24f696f5aa088859d332b5bf865cdb8e515a1c819ab
+          image: docker.io/linuxserver/unifi-network-application:10.6.106@sha256:392031f6300b5b98631c2ee6871e0dae67aca31e9debb298c8efca0d92eb9fa7
           command: ["/bin/sh", "/trust-policy/filter-trust.sh"]
           securityContext:
             allowPrivilegeEscalation: false
@@ -33,7 +33,7 @@ spec:
               readOnly: true
       containers:
         - name: unifi
-          image: docker.io/linuxserver/unifi-network-application:10.3.58@sha256:f87c4d57285f3118a0bad24f696f5aa088859d332b5bf865cdb8e515a1c819ab
+          image: docker.io/linuxserver/unifi-network-application:10.6.106@sha256:392031f6300b5b98631c2ee6871e0dae67aca31e9debb298c8efca0d92eb9fa7
           imagePullPolicy: IfNotPresent
           ports:
             - name: https-admin
