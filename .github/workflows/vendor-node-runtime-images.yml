@@ -25,7 +25,7 @@ jobs:
       matrix:
         include:
           - app: ghostfolio
-            app-image: docker.io/ghostfolio/ghostfolio:3.4.0@sha256:5e4e8b538534dd7c219f9c03f16cba56a88f9225a3408dab7931895eba3061b0
+            app-image: docker.io/ghostfolio/ghostfolio:3.105.0@sha256:c45fbc17a17ef0ba0fc35235a2947620ad8801d916229fda172b2a1bad6f9dc3
             node-image: node:22.23.5-bookworm-slim@sha256:be979e5523c76fa4d5ca4ebd3099078f220aa47ec39c48ad5b5df9314debd6eb
             node-path: /usr/local/bin/node
             dockerfile: Dockerfile
