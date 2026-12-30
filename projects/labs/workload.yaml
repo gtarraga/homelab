@@ -80,7 +80,7 @@ spec:
             - {name: data, mountPath: /data}
             - {name: runtime-tmp, mountPath: /tmp}
         - name: https
-          image: docker.io/library/nginx:1.30.8-alpine@sha256:8eb04fe3b385090e9aa02961f77398ad09b6bf33ab07f6669a5bb7acce22c0d3
+          image: docker.io/library/nginx:1.31.11-alpine@sha256:25a0ee122bb000ec1286aa01f6dd34c8e01fb1a2c730e723398c513093cdc2c8
           imagePullPolicy: IfNotPresent
           command: [nginx, -e, stderr, -c, /config/nginx.conf, -g, 'daemon off;']
           ports:
