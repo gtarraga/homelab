@@ -1,0 +1,99 @@
+apiVersion: storage.k8s.io/v1
+kind: StorageClass
+metadata: {name: executor-backup-clone}
+provisioner: driver.longhorn.io
+# Only temporary clones use this class. The source keeps its Retain policy.
+reclaimPolicy: Delete
+volumeBindingMode: WaitForFirstConsumer
+allowedTopologies:
+  - matchLabelExpressions:
+      - key: node.longhorn.io/create-default-disk
+        values: ["true"]
+parameters:
+  numberOfReplicas: "2"
+  fsType: ext4
+  dataEngine: v1
+  dataLocality: disabled
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: {name: executor-backup}
+spec:
+  podSelector: {matchLabels: {app: executor-backup}}
+  policyTypes: [Ingress, Egress]
+  ingress: []
+  egress:
+    - to:
+        - ipBlock: {cidr: "${BACKUP_HOST}/32"}
+      ports: [{protocol: TCP, port: 445}]
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata: {name: executor-backup}
+spec:
+  schedule: "0 3 * * *"
+  timeZone: Europe/Madrid
+  concurrencyPolicy: Forbid
+  startingDeadlineSeconds: 3600
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 1
+  jobTemplate:
+    spec:
+      activeDeadlineSeconds: 3600
+      backoffLimit: 0
+      # Deleting the finished pod also releases its ephemeral clone.
+      ttlSecondsAfterFinished: 600
+      template:
+        metadata: {labels: {app: executor-backup}}
+        spec:
+          restartPolicy: Never
+          automountServiceAccountToken: false
+          enableServiceLinks: false
+          nodeSelector: {kubernetes.io/arch: amd64}
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 1000
+            runAsGroup: 1000
+            fsGroup: 1000
+            fsGroupChangePolicy: OnRootMismatch
+            seccompProfile: {type: RuntimeDefault}
+          initContainers:
+            - name: capture
+              image: &image ghcr.io/gtarraga/executor-backup@sha256:${BACKUP_IMAGE_SHA256}
+              command: [bash, /backup/capture.sh]
+              securityContext: &restricted
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities: {drop: [ALL]}
+              resources: &resources
+                requests: {cpu: 50m, memory: 64Mi, ephemeral-storage: 6Gi}
+                limits: {cpu: '1', memory: 384Mi, ephemeral-storage: 7Gi}
+              volumeMounts:
+                - {name: copy, mountPath: /source, readOnly: true}
+                - {name: recipient, mountPath: /recipient, readOnly: true}
+                - {name: output, mountPath: /output}
+          containers:
+            - name: upload
+              image: *image
+              securityContext: *restricted
+              resources: *resources
+              env:
+                - {name: SMB_HOST, value: "${BACKUP_HOST}"}
+              volumeMounts:
+                - {name: output, mountPath: /output, readOnly: true}
+                - {name: auth, mountPath: /auth, readOnly: true}
+          volumes:
+            - name: copy
+              ephemeral:
+                volumeClaimTemplate:
+                  spec:
+                    storageClassName: executor-backup-clone
+                    accessModes: [ReadWriteOncePod]
+                    resources: {requests: {storage: 5Gi}}
+                    dataSource: {kind: PersistentVolumeClaim, name: executor-data}
+            - name: recipient
+              configMap: {name: executor-backup-recipient}
+            - name: auth
+              secret: {secretName: executor-backup-smb, defaultMode: 0440}
+            - name: output
+              emptyDir: {sizeLimit: 6Gi}

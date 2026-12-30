@@ -4,6 +4,7 @@ resources:
   - flux-system
   - aiops.yaml
   - apps.yaml
+  - executor-backup.yaml
   - infrastructure.yaml
   - labs.yaml
   - labs-releases.yaml
