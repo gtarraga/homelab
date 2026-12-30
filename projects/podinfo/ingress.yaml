@@ -10,11 +10,27 @@ spec:
   rules:
     - host: public.stoneforge.dev
       http:
+        # Expose the demo UI, docs and probes without publishing control endpoints.
         paths:
           - path: /
+            pathType: Exact
+            backend: &podinfo
+              service: {name: podinfo, port: {number: 9898}}
+          - path: /api/info
+            pathType: Exact
+            backend: *podinfo
+          - path: /api/echo
+            pathType: Exact
+            backend: *podinfo
+          - path: /swagger/
             pathType: Prefix
-            backend:
-              service:
-                name: podinfo
-                port:
-                  number: 9898
+            backend: *podinfo
+          - path: /version
+            pathType: Exact
+            backend: *podinfo
+          - path: /healthz
+            pathType: Exact
+            backend: *podinfo
+          - path: /readyz
+            pathType: Exact
+            backend: *podinfo
