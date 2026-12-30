@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Only deploy pushes. Stage and promote prepare local changes for review.
+# Only rollout and deploy push. Stage and promote prepare local changes for review.
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 jobs=projects/labs-pulls/jobs.yaml
@@ -10,12 +10,18 @@ head=$(git rev-parse HEAD)
 
 ready() {
   # GitHub returns newest first. Never accept a green result superseded by a failure.
-  gh api "repos/$repo/commits/$head/statuses?per_page=100" | jq -e --arg context "flux/$1" '
-    map(select(.context == $context))[0] |
-      .state == "success" and .creator.login == "gtarraga-labs-flux[bot]"' >/dev/null || {
-    echo "No verified flux/$1 success on $head" >&2
-    exit 1
-  }
+  local state deadline=$((SECONDS + 960))
+  while :; do
+    state=$(gh api "repos/$repo/commits/$head/statuses?per_page=100" | jq -er --arg context "flux/$1" '
+      map(select(.context == $context))[0] |
+      if . == null then "pending" elif .creator.login == "gtarraga-labs-flux[bot]" then .state else "untrusted" end')
+    if [[ $state == success ]]; then return 0; fi
+    if [[ $state != pending || ${2:-} != wait || $SECONDS -ge $deadline ]]; then
+      echo "No verified flux/$1 success on $head: $state" >&2
+      exit 1
+    fi
+    sleep 20
+  done
 }
 
 render() {
@@ -91,13 +97,32 @@ if [[ ${1:-} == health ]]; then
   exit 0
 fi
 if [[ ! ${2:-} =~ ^sha256:[0-9a-f]{64}$ ]]; then
-  echo 'Usage: bash scripts/labs-release.sh stage|stage-preview|promote|deploy sha256:<digest> OR health' >&2
+  echo 'Usage: bash scripts/labs-release.sh stage|stage-preview|promote|deploy sha256:<digest> OR rollout sha256:<digest> <revision> OR health' >&2
   exit 2
 fi
 image=ghcr.io/gtarraga/labs@$2
 git diff --exit-code HEAD -- "$jobs" "$workload" "$overlay"
 preview=no
 case $1 in
+  rollout)
+    [[ ${3:-} =~ ^[0-9a-f]{40}$ ]]
+    git diff --exit-code HEAD --
+    git fetch --quiet origin refs/heads/main
+    [[ $(git rev-parse FETCH_HEAD) == "$head" ]] || { echo 'Homelab main moved before staging' >&2; exit 1; }
+    if ! grep -Fxq "          image: $image" "$workload"; then
+      bash scripts/labs-release.sh stage-preview "$2"
+      git commit -m "Stage Labs $3 on both Minis" -- "$jobs"
+      head=$(git rev-parse HEAD)
+      git push origin "$head:refs/heads/main"
+      ready labs-pulls wait
+      bash scripts/labs-release.sh promote "$2"
+      git commit -m "Deploy Labs $3" -- "$workload"
+      bash scripts/labs-release.sh deploy "$2"
+      head=$(git rev-parse HEAD)
+    fi
+    ready labs wait
+    echo "Labs $3 ready at $head ($image)"
+    ;;
   deploy)
     # Reproduce the reviewed commit from current main, never from the candidate's scripts.
     git fetch --quiet origin refs/heads/main

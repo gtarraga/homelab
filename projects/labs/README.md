@@ -135,7 +135,9 @@ The [Longhorn base](workload.yaml) is a separate 10 GiB recovery option only. It
 
 ## Platform releases from GitHub
 
-For Labs, an explicit request to **ship and deploy** a revision covers publishing its private image, staging it and switching the single `Recreate` replica. The switch briefly interrupts service. A request to ship alone stops before deployment. Push through Git and let Flux apply the change. Never grant the orb cluster access.
+Pushing to `gtarraga/labs` **main starts a production release**. The private image workflow builds and tests the pushed commit, skips deployment if a newer commit has landed and dispatches [Deploy Labs](../../.github/workflows/labs-deploy.yml) with the source SHA and immutable image digest. Manual image builds remain publish-only. The single `Recreate` replica briefly interrupts service when it switches. Neither runner needs cluster access.
+
+Homelab stages fresh preview Jobs on both Minis, waits for the trusted `flux/labs-pulls` status, runs the checked `deploy` path below and waits for `flux/labs` on the deployment commit. The Labs workflow links to that run and reports its outcome. If Homelab `main` advances during staging, the release stops rather than rebasing. After investigating, rerun the failed **Labs** deployment job for the current source head. A failed health check may mean the image already switched. Check the live revision before retrying or rolling back.
 
 ### One-time setup
 
@@ -143,6 +145,7 @@ For Labs, an explicit request to **ship and deploy** a revision covers publishin
 2. Install GitHub App `gtarraga-labs-flux` on `gtarraga/homelab` only, with **Commit statuses: read and write**, no code write or webhooks. The release script checks the bot login. Use secure credential forms to store `GHCR_USERNAME`, `GHCR_READ_TOKEN` (classic PAT, `read:packages` only), `STATUS_APP_ID`, `STATUS_INSTALLATION_ID` and `STATUS_PRIVATE_KEY` (PEM) as SecureStrings under `/homelab/apps/labs/` in eu-west-1. [External Secrets](../labs-pulls) delivers the pull secret to `labs` and the App credentials to `flux-system`. Neither belongs in Git or the orb.
 3. The [Flux setup](../../clusters/local/labs-releases.yaml) runs independently of the live Deployment. Check GitHub receives `flux/labs` and `flux/labs-pulls` from the expected bot. A green setup commit without Jobs does not authorize promotion.
 4. Use the checked `deploy` command below for direct promotion to `main`. A plain `git push` skips verification. The [PR check](../../.github/workflows/labs-release.yml) still verifies optional PRs. Review changes to the gate and Flux configuration separately.
+5. Install `labs-deploy.yml` on Homelab `main` before enabling Labs pushes. Set the **Labs** repository Actions secret `HOMELAB_ACTIONS_TOKEN` to a fine-grained GitHub token scoped only to `gtarraga/homelab` with **Actions: read and write**. Rotate it before expiry. This permission can dispatch other enabled Homelab workflows too. Do not grant Contents write to the token. Only the Homelab job uses its own `GITHUB_TOKEN` to push the two manifest commits.
 
 ### Stage, promote and recover
 

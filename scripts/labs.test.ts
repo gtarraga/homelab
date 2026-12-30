@@ -94,7 +94,25 @@ test("promotion requires both staged Minis and the latest trusted Flux result fo
   await run`bash ${script} deploy ${digest}`.quiet()
   expect(await remote()).toBe(await run`git rev-parse HEAD`.text())
   expect((await run`bash ${script} deploy ${digest}`.quiet().nothrow()).exitCode).not.toBe(0)
-})
+
+  await run`git config user.name test && git config user.email test@localhost`
+  const revision = "c".repeat(40)
+  const next = `sha256:${"b".repeat(64)}`
+  const rollout = () => run`bash ${script} rollout ${next} ${revision}`.quiet().nothrow()
+  await Bun.write(results, JSON.stringify([{ ...success, state: "failure" }, success]))
+  expect((await rollout()).exitCode).not.toBe(0)
+  expect(await run`git --git-dir=remote.git show main:projects/labs/workload.yaml`.text()).toContain(digest)
+  expect(await run`git --git-dir=remote.git show main:projects/labs-pulls/jobs.yaml`.text()).toContain(next)
+
+  const health = { ...success, context: "flux/labs" }
+  await Bun.write(results, JSON.stringify([success, { ...health, state: "failure" }]))
+  expect((await rollout()).exitCode).not.toBe(0)
+  expect(await run`git --git-dir=remote.git show main:projects/labs/workload.yaml`.text()).toContain(next)
+  const deployed = await remote()
+  await Bun.write(results, JSON.stringify([success, health]))
+  expect((await rollout()).exitCode).toBe(0)
+  expect(await remote()).toBe(deployed)
+}, 15_000)
 
 test("the static Synology driver is opt-in and restricted to the approved Minis", async () => {
   const infra = join(root, "infrastructure")
