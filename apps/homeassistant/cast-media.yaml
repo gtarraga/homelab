@@ -38,7 +38,7 @@ spec:
         envFrom:
         - secretRef:
             name: cast-media-config
-        image: node:22.23.4-alpine@sha256:ce8d97f7cfc7c5386421eb932df20a29df99b1a7f469f6157d5c9956702ffadc
+        image: node:22.24.0-alpine@sha256:83d923b3c7447fd998cbada9d918d67f64efc7375a104f4ce681f0e8cd496400
         imagePullPolicy: IfNotPresent
         livenessProbe:
           failureThreshold: 3
@@ -94,7 +94,7 @@ spec:
       - command:
         - node
         - /trust-script/filter.cjs
-        image: node:22.23.4-alpine@sha256:ce8d97f7cfc7c5386421eb932df20a29df99b1a7f469f6157d5c9956702ffadc
+        image: node:22.24.0-alpine@sha256:83d923b3c7447fd998cbada9d918d67f64efc7375a104f4ce681f0e8cd496400
         imagePullPolicy: IfNotPresent
         name: prepare-node-trust
         resources: {}
