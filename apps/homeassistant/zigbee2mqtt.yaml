@@ -19,7 +19,7 @@ spec:
         kubernetes.io/hostname: cradle
       containers:
       - name: zigbee2mqtt
-        image: ghcr.io/gtarraga/vendor-node-zigbee2mqtt@sha256:e51f1e731ca016889ff9e8c65f96126323c3486f6240f54bcbc2787a630c8ccb
+        image: ghcr.io/gtarraga/vendor-node-zigbee2mqtt@sha256:adc08a3e7564a1ebb616f7ed9c08ce6ed0d0400e60b59cb69006ae33fa3890a8
         ports:
         - name: http
           containerPort: 8080
@@ -82,7 +82,7 @@ spec:
         emptyDir: {}
       initContainers:
       - name: prepare-node-trust
-        image: ghcr.io/gtarraga/vendor-node-zigbee2mqtt@sha256:e51f1e731ca016889ff9e8c65f96126323c3486f6240f54bcbc2787a630c8ccb
+        image: ghcr.io/gtarraga/vendor-node-zigbee2mqtt@sha256:adc08a3e7564a1ebb616f7ed9c08ce6ed0d0400e60b59cb69006ae33fa3890a8
         imagePullPolicy: Always
         command:
         - node
