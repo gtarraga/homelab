@@ -18,11 +18,18 @@ spec:
 ---
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
-metadata: {name: executor}
+metadata: {name: executor-default-deny}
 spec:
   podSelector: {}
   policyTypes: [Ingress, Egress]
-  ingress: []
+---
+# Allow only the application to use these routes. Backup pods have their own policy.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: {name: executor}
+spec:
+  podSelector: {matchLabels: {app: labs-executor}}
+  policyTypes: [Egress]
   egress:
     - to:
         - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: kube-system}}
