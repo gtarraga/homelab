@@ -25,7 +25,7 @@ patches:
         value:
           - name: check-nas-isolation
             image: python:3.13-alpine@sha256:8f4d8ec8d5b2dfa4e337d6d8daf296a1f71203635ba2a1986873e3f617ec8391
-            imagePullPolicy: Never
+            imagePullPolicy: IfNotPresent
             securityContext:
               runAsUser: 10001
               runAsGroup: 10001

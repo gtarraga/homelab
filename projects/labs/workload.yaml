@@ -49,10 +49,11 @@ spec:
         # Don't make existing 0600 databases and 0700 release directories group-writable on remount.
         fsGroupChangePolicy: OnRootMismatch
         seccompProfile: {type: RuntimeDefault}
+      imagePullSecrets: [{name: labs-registry}]
       containers:
         - name: runtime
-          image: localhost/labs:git-b07bed98de99
-          imagePullPolicy: Never
+          image: ghcr.io/gtarraga/labs@sha256:287b4a2fab2ed4c6c55688c8f7fe4f7c819daa098a63996a61133d2ef460c6c2
+          imagePullPolicy: IfNotPresent
           env:
             - {name: LABS_URL, value: 'https://labs.stoneforge.dev'}
             - {name: LABS_HOST, value: '127.0.0.1'}
@@ -77,7 +78,7 @@ spec:
             - {name: runtime-tmp, mountPath: /tmp}
         - name: https
           image: docker.io/library/nginx:1.30.8-alpine@sha256:8eb04fe3b385090e9aa02961f77398ad09b6bf33ab07f6669a5bb7acce22c0d3
-          imagePullPolicy: Never
+          imagePullPolicy: IfNotPresent
           command: [nginx, -e, stderr, -c, /config/nginx.conf, -g, 'daemon off;']
           ports:
             - {name: https, containerPort: 8443, protocol: TCP}
