@@ -13,6 +13,7 @@
   "ignorePaths": [
     "**/node_modules/**",
     "clusters/local/flux-system/**",
+    "projects/labs-pulls/jobs.yaml",
     "**/*.sops.yaml"
   ],
   "flux": {

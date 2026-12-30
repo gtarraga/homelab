@@ -32,6 +32,18 @@ jobs:
           git switch --detach "$BASE"
           before=$(images)
           if [[ "$before" == "$after" ]]; then exit 0; fi
+          # A gateway update must reproduce exactly the nginx pin change in Labs.
+          # Staging Jobs are immutable snapshots, possibly for a different runtime.
+          nginx=$(jq -er '.[] | select(.name == "https") | .image' <<< "$after")
+          if [[ "$nginx" != "$(jq -r '.[] | select(.name == "https") | .image' <<< "$before")" ]]; then
+            [[ $nginx =~ ^docker\.io/library/nginx:[0-9]+\.[0-9]+\.[0-9]+-alpine@sha256:[0-9a-f]{64}$ ]]
+            sed -i -E "s|^( +image: )docker.io/library/nginx:.*$|\1$nginx|" projects/labs/workload.yaml
+            git diff --exit-code "$GITHUB_SHA" -- projects/labs projects/labs-synology-iscsi projects/labs-pulls
+            docker run --rm --network none --read-only --tmpfs /tmp --user 101:101 --cap-drop ALL \
+              -v "$PWD/projects/labs/nginx.conf:/config/nginx.conf:ro" --entrypoint nginx "$nginx" \
+              -t -e stderr -c /config/nginx.conf
+            exit 0
+          fi
           digest=$(jq -er '.[] | select(.name == "runtime") | .image | split("@") | last' <<< "$after")
           bash scripts/labs-release.sh promote "$digest"
           # Only the exact promotion may merge, never a simultaneous candidate change.
