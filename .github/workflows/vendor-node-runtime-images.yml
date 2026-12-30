@@ -30,7 +30,7 @@ jobs:
             node-path: /usr/local/bin/node
             dockerfile: Dockerfile
           - app: homepage
-            app-image: docker.io/gethomepage/homepage:v1.4.0@sha256:63434aafeb3d49be1f21ebd3c5d777fe5b7794c31342daad4e96f09b72a57188
+            app-image: docker.io/gethomepage/homepage:v1.13.2@sha256:a0b71c8e757298d02560186bab9fbe3fc2d375c523a62cc1019177b37e48aa28
             node-image: node:22.24.0-alpine@sha256:83d923b3c7447fd998cbada9d918d67f64efc7375a104f4ce681f0e8cd496400
             node-path: /usr/local/bin/node
             dockerfile: Dockerfile
