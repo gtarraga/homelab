@@ -1,0 +1,98 @@
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: labs-pull-cradle-1ec086de8b70bd31
+  namespace: labs
+spec:
+  activeDeadlineSeconds: 240
+  backoffLimit: 1
+  template:
+    spec:
+      nodeSelector:
+        kubernetes.io/hostname: cradle
+        kubernetes.io/arch: amd64
+        stoneforge.dev.node-restriction.kubernetes.io/labs-worker: "true"
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      restartPolicy: Never
+      imagePullSecrets: [{name: labs-registry}]
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        seccompProfile: {type: RuntimeDefault}
+      volumes:
+        - name: runtime-tmp
+          emptyDir: {sizeLimit: 256Mi}
+      containers:
+        - name: runtime
+          image: ghcr.io/gtarraga/labs@sha256:287b4a2fab2ed4c6c55688c8f7fe4f7c819daa098a63996a61133d2ef460c6c2
+          imagePullPolicy: Always
+          workingDir: /opt/labs
+          volumeMounts: [{name: runtime-tmp, mountPath: /tmp}]
+          command: [bun, --no-env-file, /opt/labs/runtime/preview-probe.ts]
+          securityContext: &restricted
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
+        - name: https
+          image: docker.io/library/nginx:1.30.8-alpine@sha256:8eb04fe3b385090e9aa02961f77398ad09b6bf33ab07f6669a5bb7acce22c0d3
+          imagePullPolicy: Always
+          command: [nginx, -v]
+          securityContext: *restricted
+        - name: isolation
+          image: python:3.13-alpine@sha256:8f4d8ec8d5b2dfa4e337d6d8daf296a1f71203635ba2a1986873e3f617ec8391
+          imagePullPolicy: Always
+          command: [python, -V]
+          securityContext: *restricted
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: labs-pull-jitte-1ec086de8b70bd31
+  namespace: labs
+spec:
+  activeDeadlineSeconds: 240
+  backoffLimit: 1
+  template:
+    spec:
+      nodeSelector:
+        kubernetes.io/hostname: jitte
+        kubernetes.io/arch: amd64
+        stoneforge.dev.node-restriction.kubernetes.io/labs-worker: "true"
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      restartPolicy: Never
+      imagePullSecrets: [{name: labs-registry}]
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        seccompProfile: {type: RuntimeDefault}
+      volumes:
+        - name: runtime-tmp
+          emptyDir: {sizeLimit: 256Mi}
+      containers:
+        - name: runtime
+          image: ghcr.io/gtarraga/labs@sha256:287b4a2fab2ed4c6c55688c8f7fe4f7c819daa098a63996a61133d2ef460c6c2
+          imagePullPolicy: Always
+          workingDir: /opt/labs
+          volumeMounts: [{name: runtime-tmp, mountPath: /tmp}]
+          command: [bun, --no-env-file, /opt/labs/runtime/preview-probe.ts]
+          securityContext: &restricted
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
+        - name: https
+          image: docker.io/library/nginx:1.30.8-alpine@sha256:8eb04fe3b385090e9aa02961f77398ad09b6bf33ab07f6669a5bb7acce22c0d3
+          imagePullPolicy: Always
+          command: [nginx, -v]
+          securityContext: *restricted
+        - name: isolation
+          image: python:3.13-alpine@sha256:8f4d8ec8d5b2dfa4e337d6d8daf296a1f71203635ba2a1986873e3f617ec8391
+          imagePullPolicy: Always
+          command: [python, -V]
+          securityContext: *restricted
