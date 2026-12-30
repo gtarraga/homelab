@@ -7,8 +7,28 @@ spec:
     requests: {storage: 128Mi}
 ---
 apiVersion: v1
+kind: Service
+metadata: {name: wishlist-mcp, namespace: projects}
+spec:
+  type: ClusterIP
+  selector: {app: wishlist-mcp}
+  ports: [{name: mcp, port: 9444, targetPort: 9444}]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: {name: wishlist-mcp, namespace: projects}
+spec:
+  podSelector: {matchLabels: {app: wishlist-mcp}}
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: executor}}
+          podSelector: {matchLabels: {app: labs-executor}}
+      ports: [{protocol: TCP, port: 9444}]
+---
+apiVersion: v1
 kind: ConfigMap
-metadata: {name: wishlist-mcp-serve-v2, namespace: projects}
+metadata: {name: wishlist-mcp-serve-v3, namespace: projects}
 data:
   serve.json: |
     {"TCP": {
@@ -29,17 +49,25 @@ data:
       scgi_temp_path /tmp/scgi;
       # Variable paths read the projected Secret at handshake time, including after renewal.
       map $ssl_server_name $cert_dir { default /tls; }
-      # tailscaled validates the MagicDNS SNI and terminates TLS before forwarding here.
-      # This listener serves MCP only, never the owner UI or tRPC API.
+      # MagicDNS terminates TLS in tailscaled. Executor uses the dedicated TLS port.
+      server {
+        listen 9444 ssl default_server;
+        ssl_reject_handshake on;
+        return 421;
+      }
       server {
         listen 127.0.0.1:8766;
+        listen 9444 ssl;
+        server_name wishlist.gtarraga.com;
+        ssl_certificate $cert_dir/tls.crt;
+        ssl_certificate_key $cert_dir/tls.key;
         client_max_body_size 9m;
         location = /mcp {
           proxy_http_version 1.1;
           proxy_set_header Host wishlist.gtarraga.com;
           proxy_set_header Connection "";
           proxy_buffering off;
-          proxy_pass http://127.0.0.1:8765;
+          proxy_pass http://127.0.0.1:8765/mcp;
         }
         location / { return 404; }
       }
@@ -153,4 +181,4 @@ spec:
         - name: state
           persistentVolumeClaim: {claimName: wishlist-tailnet-state}
         - name: serve
-          configMap: {name: wishlist-mcp-serve-v2}
+          configMap: {name: wishlist-mcp-serve-v3}

@@ -32,6 +32,10 @@ spec:
         - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: labs}}
           podSelector: {matchLabels: {app: labs}}
       ports: [{protocol: TCP, port: 9443}]
+    - to:
+        - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: projects}}
+          podSelector: {matchLabels: {app: wishlist-mcp}}
+      ports: [{protocol: TCP, port: 9444}]
     # Public HTTPS for package downloads. No general LAN or tailnet access.
     - to:
         - ipBlock:
@@ -54,7 +58,7 @@ spec:
       nodeSelector: {kubernetes.io/arch: amd64, kubernetes.io/hostname: cradle}
       hostAliases:
         - ip: 127.0.0.1
-          hostnames: [labs.stoneforge.dev]
+          hostnames: [labs.stoneforge.dev, wishlist.gtarraga.com]
       securityContext:
         fsGroup: 1000
         fsGroupChangePolicy: OnRootMismatch

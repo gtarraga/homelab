@@ -5,6 +5,8 @@
 - `https://wishlist.gtarraga.com/owner` (tailnet only): manage the board and issue or revoke an agent key. The owner password is generated once in the Kubernetes Secret `projects/wishlist-owner`, key `ADMIN_PASSWORD`. Preserve it across upgrades to keep signed shopper cookies valid.
 - `https://wishlist.gtarraga.com/mcp` (tailnet only): Streamable HTTP MCP. Configure the client to send `Authorization: Bearer <agent key>`. A propose-only key creates private drafts; grant direct publishing only to a client that needs it.
 
+Executor Homelab connects to `https://wishlist.gtarraga.com:9444/mcp` through its pod-local TLS passthrough and the `wishlist-mcp` ClusterIP. This listener only serves `/mcp`. NetworkPolicy admits the Executor pod, and Wishlist checks the linked agent key on tool calls. Create a dedicated propose-only key in the owner UI and enter it without `Bearer` in Executor's Wishlist account form. Verify with `listWishlistItems` because discovery alone does not validate the key.
+
 ## First deployment
 
 Provision these parameters in the homelab AWS SSM store under `/homelab/apps/wishlist/` (region `eu-west-1`):
