@@ -6,6 +6,8 @@ Longhorn 1.13 limits one [SnapshotGroup](https://github.com/longhorn/longhorn-ma
 
 The job requests incremental backups serially and checks Longhorn's remote metadata for every member before pruning. The `nightly-set` label identifies the run in UTC. `nightly-members` is the first 32 hex characters of SHA-256 of the sorted volume names joined with newlines (no trailing newline). A matching fingerprint requires all members. Keep the newest complete set in each of 7 dates, 4 ISO weeks and 12 months in Madrid time, plus the last complete set containing each retired volume. Never delete individual S3 objects: native backups share blocks.
 
+The nightly job runs at 03:00 Europe/Madrid. Longhorn may write full manifests while deduplicating unchanged blocks. Check newly uploaded bytes rather than assuming every manifest is incremental. One parent snapshot per volume can remain pending deletion until the next run. On a detached disk the engine can defer marking it until the next attachment. Investigate previous sets that survive another completed run.
+
 ## Deployment and recovery
 
 1. Keep the S3 endpoint, private CA and dedicated bucket credentials outside Git. Configure the Longhorn `default` backup target privately. Use verified HTTPS and encrypted storage. These native backups do not have a separate age encryption layer. Protect the NAS recovery keys and keep independent recovery material off the NAS.

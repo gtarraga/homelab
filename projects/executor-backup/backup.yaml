@@ -35,6 +35,7 @@ apiVersion: batch/v1
 kind: CronJob
 metadata: {name: executor-backup, namespace: executor}
 spec:
+  suspend: true
   schedule: "0 3 * * *"
   timeZone: Europe/Madrid
   concurrencyPolicy: Forbid

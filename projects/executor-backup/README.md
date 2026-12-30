@@ -1,6 +1,8 @@
 # Executor backups
 
-The CronJob runs at 03:00 Europe/Madrid, skips overlapping runs and allows one hour to start. It clones the online claim, reads only the clone and writes only age ciphertext to temporary storage. Only the uploader mounts the SMB credential.
+This fallback CronJob is suspended and both RoleBindings are removed. [Longhorn nightly](../longhorn-backup/) covers Executor. Preserve the independent age archives. To roll back, first pause the Longhorn schedule and check for running Jobs. Verify admission and private bindings, restore both `executor-backup` RoleBindings from the previous revision and test the fallback before enabling it. Never schedule both together.
+
+The fallback clones the online claim, reads only the clone and writes only age ciphertext to temporary storage. Only the uploader mounts the SMB credential.
 
 Inside the share's `executor` directory, the uploader reads back the complete `.partial` file before renaming it to `executor-<UTC timestamp>-<ciphertext SHA-256>.tar.age`. After publication it keeps the newest file for each of the last **7 distinct dates, 4 ISO weeks and 12 months** with backups in Madrid time. One file may cover multiple periods. Gaps do not consume slots. It removes only its own expired filenames and matching partials older than 48 hours. Failed verification skips publication and pruning.
 

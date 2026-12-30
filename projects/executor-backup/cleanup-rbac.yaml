@@ -11,13 +11,6 @@ rules:
     resources: [persistentvolumeclaims]
     verbs: [get]
 ---
-apiVersion: rbac.authorization.k8s.io/v1
-kind: RoleBinding
-metadata: {name: executor-backup, namespace: executor}
-subjects:
-  - {kind: ServiceAccount, name: executor-backup, namespace: executor}
-roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: executor-backup}
----
 # Clone snapshot names are generated at runtime. RBAC cannot filter by volume
 # or label, so constrain this one identity's DELETEs at admission as well.
 apiVersion: admissionregistration.k8s.io/v1
@@ -64,10 +57,3 @@ rules:
   - apiGroups: [longhorn.io]
     resources: [snapshots]
     verbs: [get, delete]
----
-apiVersion: rbac.authorization.k8s.io/v1
-kind: RoleBinding
-metadata: {name: executor-backup, namespace: longhorn-system}
-subjects:
-  - {kind: ServiceAccount, name: executor-backup, namespace: executor}
-roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: executor-backup}

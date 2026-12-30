@@ -2,7 +2,7 @@ apiVersion: batch/v1
 kind: CronJob
 metadata: {name: longhorn-nightly, namespace: longhorn-system}
 spec:
-  suspend: true
+  suspend: false
   schedule: "0 3 * * *"
   timeZone: Europe/Madrid
   concurrencyPolicy: Forbid
