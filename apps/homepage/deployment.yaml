@@ -22,7 +22,7 @@ spec:
         fsGroup: 1000
       containers:
       - name: homepage
-        image: ghcr.io/gtarraga/vendor-node-homepage@sha256:454a39cb2f9f21ef6393edd491679c87fc38bf3dddd4790a5b11f842f05c561d
+        image: ghcr.io/gtarraga/vendor-node-homepage@sha256:f5374edb265d202e79a4b2ab6ad5d7776b69be1ab205af15b61237656bb271b3
         ports:
         - containerPort: 3000
         # Refresh the image's pre-rendered defaults once before serving the dashboard.
@@ -97,7 +97,7 @@ spec:
         emptyDir: {}
       initContainers:
       - name: prepare-node-trust
-        image: ghcr.io/gtarraga/vendor-node-homepage@sha256:454a39cb2f9f21ef6393edd491679c87fc38bf3dddd4790a5b11f842f05c561d
+        image: ghcr.io/gtarraga/vendor-node-homepage@sha256:f5374edb265d202e79a4b2ab6ad5d7776b69be1ab205af15b61237656bb271b3
         imagePullPolicy: IfNotPresent
         command:
         - node
