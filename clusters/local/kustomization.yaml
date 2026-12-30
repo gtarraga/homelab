@@ -6,5 +6,6 @@ resources:
   - apps.yaml
   - infrastructure.yaml
   - labs.yaml
+  - labs-releases.yaml
   - metallb-config.yaml
   - projects.yaml
