@@ -2,7 +2,7 @@
 apiVersion: batch/v1
 kind: Job
 metadata:
-  name: labs-pull-cradle-503aa403d0c30ac9
+  name: labs-pull-cradle-7a99eb7b59286e67
   namespace: labs
 spec:
   activeDeadlineSeconds: 240
@@ -51,7 +51,7 @@ spec:
 apiVersion: batch/v1
 kind: Job
 metadata:
-  name: labs-pull-jitte-503aa403d0c30ac9
+  name: labs-pull-jitte-7a99eb7b59286e67
   namespace: labs
 spec:
   activeDeadlineSeconds: 240
