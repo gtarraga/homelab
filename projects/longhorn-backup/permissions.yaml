@@ -1,0 +1,75 @@
+apiVersion: v1
+kind: ServiceAccount
+metadata: {name: longhorn-nightly, namespace: longhorn-system}
+automountServiceAccountToken: false
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata: {name: longhorn-nightly}
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [longhorn.io]
+        apiVersions: ['*']
+        resources: [snapshotgroups, backups]
+        operations: [CREATE, DELETE]
+  matchConditions:
+    - name: nightly-only
+      expression: "request.userInfo.username == 'system:serviceaccount:longhorn-system:longhorn-nightly'"
+  variables:
+    - name: item
+      expression: "request.operation == 'DELETE' ? oldObject : object"
+    - name: run
+      expression: "variables.item.metadata.labels['nightly-set']"
+  validations:
+    - expression: >-
+        variables.run.matches('^nightly-[0-9]{8}t[0-9]{6}z$') &&
+        variables.item.metadata.labels['nightly-members'].matches('^[0-9a-f]{32}$') &&
+        (request.resource.resource == 'snapshotgroups' ? variables.item.metadata.name == variables.run :
+          (variables.item.metadata.name.startsWith('backup-' + variables.run + '-') &&
+           variables.item.metadata.labels['backup-target'] == 'default' &&
+           variables.item.spec.snapshotName.startsWith(variables.run + '-') &&
+           variables.item.spec.labels['nightly-set'] == variables.run &&
+           variables.item.spec.labels['nightly-members'] == variables.item.metadata.labels['nightly-members']))
+      reason: Forbidden
+      message: Only nightly snapshot groups and their native backups are allowed
+    - expression: >-
+        request.operation != 'DELETE' ||
+        (has(request.options.preconditions) &&
+         request.options.preconditions.uid == oldObject.metadata.uid &&
+         request.options.preconditions.resourceVersion == oldObject.metadata.resourceVersion &&
+         (request.resource.resource == 'snapshotgroups' ||
+           (oldObject.status.state == 'Completed' && oldObject.status.labels['nightly-set'] == variables.run &&
+            oldObject.status.labels['nightly-members'] == oldObject.metadata.labels['nightly-members'])))
+      reason: Forbidden
+      message: Deletion requires matching identity, version and remote backup labels
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata: {name: longhorn-nightly}
+spec:
+  policyName: longhorn-nightly
+  validationActions: [Deny]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata: {name: longhorn-nightly, namespace: longhorn-system}
+rules:
+  - apiGroups: [longhorn.io]
+    resources: [backuptargets]
+    resourceNames: [default]
+    verbs: [get]
+  - apiGroups: [longhorn.io]
+    resources: [volumes, backups]
+    verbs: [list]
+  - apiGroups: [longhorn.io]
+    resources: [snapshotgroups, backups]
+    verbs: [create, get, delete]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: {name: longhorn-nightly, namespace: longhorn-system}
+subjects:
+  - {kind: ServiceAccount, name: longhorn-nightly, namespace: longhorn-system}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: longhorn-nightly}

@@ -1,0 +1,2 @@
+ACTION=="add|change", SUBSYSTEM=="block", ENV{DEVTYPE}=="disk", KERNEL=="sd*", ATTRS{vendor}=="IET", ATTRS{model}=="VIRTUAL-DISK", IMPORT{builtin}="path_id"
+ACTION=="add|change", SUBSYSTEM=="block", ENV{DEVTYPE}=="disk", KERNEL=="sd*", ATTRS{vendor}=="IET", ATTRS{model}=="VIRTUAL-DISK", ENV{ID_PATH}=="*-iscsi-iqn.2019-10.io.longhorn:*-lun-1", ENV{DM_LONGHORN_PATH}="1", ENV{nompath}="1"

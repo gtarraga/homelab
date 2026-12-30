@@ -8,5 +8,6 @@ resources:
   - infrastructure.yaml
   - labs.yaml
   - labs-releases.yaml
+  - longhorn-backup.yaml
   - metallb-config.yaml
   - projects.yaml
