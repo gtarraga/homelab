@@ -52,7 +52,7 @@ spec:
       imagePullSecrets: [{name: labs-registry}]
       containers:
         - name: runtime
-          image: ghcr.io/gtarraga/labs@sha256:264eaebe289632dff27aeb13c36b6c1d3ac22e4a503c802960e05cd0fe6e9565
+          image: ghcr.io/gtarraga/labs@sha256:2b6be7bbd8448327bf6e356de7af8b4468a991ecbe64ccda2ffd78a906bc45f3
           imagePullPolicy: IfNotPresent
           env:
             - {name: LABS_URL, value: 'https://labs.stoneforge.dev'}
