@@ -1,0 +1,15 @@
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata:
+  name: labs-status
+  namespace: flux-system
+spec:
+  refreshInterval: 1h
+  secretStoreRef: {kind: ClusterSecretStore, name: aws-ssm}
+  data:
+    - secretKey: githubAppID
+      remoteRef: {key: /homelab/apps/labs/STATUS_APP_ID}
+    - secretKey: githubAppInstallationID
+      remoteRef: {key: /homelab/apps/labs/STATUS_INSTALLATION_ID}
+    - secretKey: githubAppPrivateKey
+      remoteRef: {key: /homelab/apps/labs/STATUS_PRIVATE_KEY}

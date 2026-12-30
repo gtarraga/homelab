@@ -1,0 +1,50 @@
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: labs-pulls
+  namespace: flux-system
+spec:
+  interval: 10m
+  retryInterval: 1m
+  timeout: 5m
+  dependsOn: [{name: infra}]
+  sourceRef: {kind: GitRepository, name: flux-system}
+  path: ./projects/labs-pulls
+  prune: true
+  wait: true
+---
+apiVersion: notification.toolkit.fluxcd.io/v1beta3
+kind: Provider
+metadata:
+  name: labs-status
+  namespace: flux-system
+spec:
+  type: github
+  address: https://github.com/gtarraga/homelab
+  secretRef: {name: labs-status}
+  commitStatusExpr: "'flux/' + event.involvedObject.name"
+---
+apiVersion: notification.toolkit.fluxcd.io/v1beta3
+kind: Alert
+metadata:
+  name: labs-ready
+  namespace: flux-system
+spec:
+  providerRef: {name: labs-status}
+  # Ignore intermediate events such as applying the Job objects.
+  inclusionList: ['^Reconciliation finished in ']
+  eventSources:
+    - {kind: Kustomization, name: labs-pulls}
+    - {kind: Kustomization, name: labs}
+---
+apiVersion: notification.toolkit.fluxcd.io/v1beta3
+kind: Alert
+metadata:
+  name: labs-failed
+  namespace: flux-system
+spec:
+  providerRef: {name: labs-status}
+  eventSeverity: error
+  eventSources:
+    - {kind: Kustomization, name: labs-pulls}
+    - {kind: Kustomization, name: labs}

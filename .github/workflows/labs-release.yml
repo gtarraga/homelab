@@ -1,0 +1,38 @@
+name: Labs release
+
+on:
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+  statuses: read
+
+jobs:
+  verify:
+    name: Verify Labs promotion
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Reproduce any image switch from the verified base
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -euo pipefail
+          if git diff --quiet "$BASE" "$GITHUB_SHA" -- projects/labs projects/labs-synology-iscsi; then exit 0; fi
+          images() {
+            kubectl kustomize projects/labs-synology-iscsi | yq -o=json 'select(.kind == "Deployment") | .spec.template.spec' |
+              jq -ce '[.containers[], .initContainers[]] | map({name,image,imagePullPolicy})'
+          }
+          after=$(images)
+          git switch --detach "$BASE"
+          before=$(images)
+          if [[ "$before" == "$after" ]]; then exit 0; fi
+          digest=$(jq -er '.[] | select(.name == "runtime") | .image | split("@") | last' <<< "$after")
+          bash scripts/labs-release.sh promote "$digest"
+          # Only the exact promotion may merge, never a simultaneous candidate change.
+          git diff --exit-code "$GITHUB_SHA" --

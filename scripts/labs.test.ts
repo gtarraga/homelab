@@ -32,6 +32,48 @@ test("the only active Labs Flux entry selects Synology and requires its binding"
   expect(await $`yq 'select(.metadata.namespace == "labs" or .metadata.name == "labs" or .spec.claimRef.namespace == "labs") | .kind' - < ${projects.stdout}`.text()).toBe("")
 })
 
+test("promotion requires both staged Minis and the latest trusted Flux result for that commit", async () => {
+  using scratch = mkdtempDisposableSync(join(tmpdir(), "labs-release-"))
+  const dir = scratch.path
+  const run = new $.Shell().cwd(dir).env({ ...process.env, PATH: `${dir}:${process.env.PATH}`, KUBECONFIG: "/dev/null" })
+  await run`git init -q && mkdir -p projects/labs-pulls`
+  await run`cp -R ${project} ${join(root, synology)} projects/`
+  await run`git add projects && git -c user.name=test -c user.email=test@localhost commit -qm baseline`
+  await Bun.write(join(dir, "gh"), `#!/bin/sh
+    test "$2" = "repos/gtarraga/homelab/commits/$(git rev-parse HEAD)/statuses?per_page=100" || exit 1
+    cat results.json
+  `)
+  await run`chmod +x gh`
+  const script = join(root, "scripts/labs-release.sh")
+  const digest = `sha256:${"a".repeat(64)}`
+  await run`bash ${script} stage ${digest}`
+  await run`git diff --exit-code`
+  const jobs = await run`yq -o=json '.' projects/labs-pulls/jobs.yaml | jq -s 'map(.spec.template.spec)'`.json()
+  expect(jobs.map(pod => pod.nodeSelector["kubernetes.io/hostname"])).toEqual(["cradle", "jitte"])
+  for (const pod of jobs) {
+    expect(pod.volumes).toBeUndefined()
+    expect(pod.automountServiceAccountToken).toBe(false)
+    expect(pod.imagePullSecrets).toEqual([{ name: "labs-registry" }])
+    expect(pod.containers[0].image).toBe(`ghcr.io/gtarraga/labs@${digest}`)
+    expect(pod.containers.map(c => c.imagePullPolicy)).toEqual(["Always", "Always", "Always"])
+  }
+  await run`git add projects && git -c user.name=test -c user.email=test@localhost commit -qm stage`
+  const success = { context: "flux/labs-pulls", state: "success", creator: { login: "gtarraga-labs-flux[bot]" } }
+  const results = join(dir, "results.json")
+  for (const statuses of [[], [{ ...success, creator: { login: "other" } }], [{ ...success, state: "failure" }, success]]) {
+    await Bun.write(results, JSON.stringify(statuses))
+    expect((await run`bash ${script} promote ${digest}`.quiet().nothrow()).exitCode).not.toBe(0)
+  }
+  await Bun.write(results, JSON.stringify([success]))
+  expect((await run`bash ${script} promote ${`sha256:${"b".repeat(64)}`}`.quiet().nothrow()).exitCode).not.toBe(0)
+  await run`git diff --exit-code`
+  await run`bash ${script} promote ${digest}`
+  const pod = await run`kubectl kustomize ${synology} | yq -o=json 'select(.kind == "Deployment") | .spec.template.spec'`.json()
+  expect(pod.imagePullSecrets).toEqual([{ name: "labs-registry" }])
+  expect(pod.containers[0].image).toBe(`ghcr.io/gtarraga/labs@${digest}`)
+  expect([...pod.containers, ...pod.initContainers].every(c => c.imagePullPolicy === "IfNotPresent")).toBe(true)
+})
+
 test("the static Synology driver is opt-in and restricted to the approved Minis", async () => {
   const infra = join(root, "infrastructure")
   await $`KUBECONFIG=/dev/null kubectl kustomize ${infra} | yq -o=json '.' - | jq -es '
@@ -105,7 +147,14 @@ test("manifests restrict ingress to private HTTPS and deny all egress", async ()
       [.[] | .spec.ingress[]?] == [{from: [{namespaceSelector:{matchLabels:{"kubernetes.io/metadata.name":"kube-system"}},
         podSelector:{matchLabels:{"app.kubernetes.io/name":"traefik","app.kubernetes.io/instance":"traefik-kube-system"}}}], ports:[{port:8443,protocol:"TCP"}]}]) and
     (of("Deployment")[0].spec.template.spec | (.hostNetwork != true) and .automountServiceAccountToken == false and
-      all(.containers[]; .imagePullPolicy == "Never" and .securityContext.readOnlyRootFilesystem == true) and
+      all(.containers[]; .securityContext.readOnlyRootFilesystem == true) and
+      (if .containers[0].image == "localhost/labs:git-b07bed98de99" then
+         .imagePullSecrets == null and all(.containers[], .initContainers[]; .imagePullPolicy == "Never")
+       else
+         .imagePullSecrets == [{name:"labs-registry"}] and
+         (.containers[0].image | test("^ghcr[.]io/gtarraga/labs@sha256:[0-9a-f]{64}$")) and
+         all(.containers[], .initContainers[]; .imagePullPolicy == "IfNotPresent" and (.image | test("@sha256:[0-9a-f]{64}$")))
+       end) and
       all(.volumes[]; has("configMap") or has("secret") or has("emptyDir") or .persistentVolumeClaim.claimName == "labs-data-synology"))
   ' --arg retryRule ${'HostRegexp(`^labs\\.stoneforge\\.dev$`)'} < ${resources.stdout}`.quiet()
 })

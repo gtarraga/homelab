@@ -1,0 +1,19 @@
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata:
+  name: labs-registry
+  namespace: labs
+spec:
+  refreshInterval: 1h
+  secretStoreRef: {kind: ClusterSecretStore, name: aws-ssm}
+  target:
+    name: labs-registry
+    template:
+      type: kubernetes.io/dockerconfigjson
+      data:
+        .dockerconfigjson: '{"auths":{"ghcr.io":{"auth":"{{ printf "%s:%s" .username .token | b64enc }}"}}}'
+  data:
+    - secretKey: username
+      remoteRef: {key: /homelab/apps/labs/GHCR_USERNAME}
+    - secretKey: token
+      remoteRef: {key: /homelab/apps/labs/GHCR_READ_TOKEN}
