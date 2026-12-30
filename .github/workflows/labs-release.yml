@@ -3,6 +3,9 @@ name: Labs release
 on:
   pull_request:
     branches: [main]
+    paths:
+      - projects/labs/**
+      - projects/labs-synology-iscsi/**
 
 permissions:
   contents: read
@@ -23,7 +26,6 @@ jobs:
           BASE: ${{ github.event.pull_request.base.sha }}
         run: |
           set -euo pipefail
-          if git diff --quiet "$BASE" "$GITHUB_SHA" -- projects/labs projects/labs-synology-iscsi; then exit 0; fi
           images() {
             kubectl kustomize projects/labs-synology-iscsi | yq -o=json 'select(.kind == "Deployment") | .spec.template.spec' |
               jq -ce '[.containers[], .initContainers[]] | map({name,image,imagePullPolicy})'
